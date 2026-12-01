@@ -35,4 +35,12 @@ describe("macOS and Linux launcher (#264)", () => {
     expect(script).toContain("xdg-open");
     expect(script).toContain("Service is not ready yet");
   });
+
+  test("waits up to 90 seconds and handles missing curl/wget and timeout accurately", () => {
+    const script = readFileSync(startShPath, "utf-8");
+    expect(script).toContain("MAX_RETRIES=90");
+    expect(script).toContain("could not be checked");
+    expect(script).not.toMatch(/else[\s\S]*?sleep 3[\s\S]*?READY=true/);
+    expect(script).toMatch(/if \[ "\$READY" = true \]; then\s+echo "Vigil calisiyor \/ Vigil is running: \$APP_URL"/);
+  });
 });

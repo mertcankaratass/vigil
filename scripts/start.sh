@@ -47,32 +47,35 @@ docker compose up -d
 # Wait for the web app
 APP_URL="http://127.0.0.1:3000"
 echo "Servislerin hazir olmasi bekleniyor / Waiting for Vigil to be ready..."
-MAX_RETRIES=30
+MAX_RETRIES=90
 RETRY_COUNT=0
 READY=false
+CHECKED=true
 
-while [ "$RETRY_COUNT" -lt "$MAX_RETRIES" ]; do
-  if command -v curl >/dev/null 2>&1; then
-    if curl -s -f "$APP_URL" >/dev/null 2>&1; then
-      READY=true
-      break
+if ! command -v curl >/dev/null 2>&1 && ! command -v wget >/dev/null 2>&1; then
+  CHECKED=false
+else
+  while [ "$RETRY_COUNT" -lt "$MAX_RETRIES" ]; do
+    if command -v curl >/dev/null 2>&1; then
+      if curl -s -f "$APP_URL" >/dev/null 2>&1; then
+        READY=true
+        break
+      fi
+    elif command -v wget >/dev/null 2>&1; then
+      if wget -q -O - "$APP_URL" >/dev/null 2>&1; then
+        READY=true
+        break
+      fi
     fi
-  elif command -v wget >/dev/null 2>&1; then
-    if wget -q -O - "$APP_URL" >/dev/null 2>&1; then
-      READY=true
-      break
-    fi
-  else
-    sleep 3
-    READY=true
-    break
-  fi
-  RETRY_COUNT=$((RETRY_COUNT + 1))
-  sleep 1
-done
+    RETRY_COUNT=$((RETRY_COUNT + 1))
+    sleep 1
+  done
+fi
 
 if [ "$READY" = true ]; then
   echo "Vigil hazir / Vigil is ready: $APP_URL"
+elif [ "$CHECKED" = false ]; then
+  echo "Servis durumu kontrol edilemedi (curl veya wget bulunamadi), tarayici aciliyor / Service could not be checked (curl or wget not found), opening browser..."
 else
   echo "Servis henuz hazir degil, yine de tarayici aciliyor / Service is not ready yet, opening browser..."
 fi
@@ -96,6 +99,8 @@ open_browser() {
 open_browser "$APP_URL"
 
 echo ""
-echo "Vigil calisiyor / Vigil is running: $APP_URL"
+if [ "$READY" = true ]; then
+  echo "Vigil calisiyor / Vigil is running: $APP_URL"
+fi
 echo "Durdurmak icin / To stop Vigil: docker compose down"
 echo ""
