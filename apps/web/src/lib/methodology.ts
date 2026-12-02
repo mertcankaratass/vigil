@@ -65,8 +65,10 @@ export const FINDING_DEFINITIONS: readonly FindingDefinition[] = [
     code: "S2",
     title: "S2 — Kâr–nakit ayrışması",
     measures: "Raporlanan dönem kârı ile faaliyetlerden elde edilen nakit akışı arasındaki ayrışmayı ölçer.",
-    formula: "Tahakkuk oranı = (net kâr − işletme faaliyetlerinden nakit akışı) / ortalama toplam varlık (son 12 ay).",
-    thresholds: "Son 12 ay tahakkuk oranı ≥ %7,5 (karar 0018); kümülatif eşikler yapılandırma dosyasından okunur.",
+    formula:
+      "Mevcut kural (kümülatif / yıl başından bu yana): net dönem kârı ≥ 100 mn TL iken işletme faaliyetlerinden nakit akışı ≤ −100 mn TL (TMS 29 net parasal pozisyon ayrıca gösterilir).",
+    thresholds:
+      "Varsayılan yapılandırma (config/vigil.json → s2_profit_cash): asgari kümülatif net kâr = 100 mn TL, azami kümülatif işletme nakit akışı = −100 mn TL. Karar 0018'deki son 12 ay (TTM) tahakkuk oranı ≥ %7,5 tetikleyicisi henüz devrede değildir; #67 ile bunun yerini alacaktır.",
     decisions: ["0013", "0014", "0018"],
   },
   {
@@ -217,22 +219,23 @@ export const DATA_CHECKS: readonly DataCheck[] = [
   {
     name: "Bilanço dengesi",
     formula: "Toplam varlıklar = toplam kaynaklar",
-    severity: "Engelleyici (başarısızsa rapor bulgu üretmez)",
+    severity:
+      "Engelleyici — cari ve önceki dönem sonu için kontrol edilir; başarısızsa rapor bulgu üretmez (karar 0003)",
   },
   {
     name: "Kâr tutarlılığı",
     formula: "Bilançodaki net dönem kârı = gelir tablosundaki ana ortaklık kârı",
-    severity: "Engelleyici (karar 0003)",
+    severity: "Engelleyici — başarısızsa rapor bulgu üretmez (karar 0003)",
   },
   {
     name: "Dönem sonu nakit mutabakatı",
     formula: "Nakit akış tablosu dönem sonu nakdi = bilançodaki nakit ve nakit benzerleri",
-    severity: "Engelleyici (karar 0003)",
+    severity: "Bilgilendirici — farklar kaynak satırlarıyla raporlanır, raporu engellemez (karar 0003)",
   },
   {
     name: "Dönem başı nakit mutabakatı",
     formula: "Nakit akış tablosu dönem başı nakdi = önceki dönem bilançosundaki nakit",
-    severity: "Bilgilendirici / engelleyici (dönem ve yeniden ifade kontrolüne bağlı)",
+    severity: "Bilgilendirici — farklar kaynak satırlarıyla raporlanır, raporu engellemez (karar 0003)",
   },
   {
     name: "Ara toplam doğrulaması",

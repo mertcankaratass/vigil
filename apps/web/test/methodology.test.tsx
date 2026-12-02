@@ -58,6 +58,23 @@ describe("MethodologyPage", () => {
     expect(shown).toContain("Hesaplanamayan durumlar");
     expect(shown).toContain("Veri kontrolleri");
   });
+
+  test("S2 documents the current YTD rule and notes decision 0018 / #67 replacement", () => {
+    const s2 = FINDING_DEFINITIONS.find((f) => f.id === "profit_cash_divergence");
+    expect(s2?.formula).toContain("100 mn TL");
+    expect(s2?.formula).toContain("−100 mn TL");
+    expect(s2?.thresholds).toContain("s2_profit_cash");
+    expect(s2?.thresholds).toContain("#67");
+  });
+
+  test("both cash reconciliation checks are informational per decision 0003", () => {
+    const cashChecks = DATA_CHECKS.filter((c) => c.name.includes("nakit mutabakatı"));
+    expect(cashChecks.length).toBe(2);
+    for (const check of cashChecks) {
+      expect(check.severity).toContain("Bilgilendirici");
+      expect(check.severity).not.toContain("Engelleyici");
+    }
+  });
 });
 
 describe("finding card link", () => {
