@@ -169,5 +169,7 @@ describe("in-place upgrade keeps user data (#270)", () => {
     expect(guide).toContain("docker compose up -d");
     expect(guide).toContain("-v");
     expect(guide).toContain(".bak");
+    expect(guide).toContain("vigil.duckdb");
+    expect(guide).toContain("running");
   });
 });

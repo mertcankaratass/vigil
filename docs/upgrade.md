@@ -46,7 +46,7 @@ Tarayıcınızda `http://127.0.0.1:3000` adresini açın veya sağlık kontrolü
 docker compose ps
 ```
 
-Her iki servis (`server` ve `web`) `healthy` durumuna geçtiğinde güncelleme tamamlanmıştır. Yükseltme sonrası sistemin sorunsuz çalıştığından emin olduktan sonra isterseniz `/data` içindeki eski `.bak` yedeğini silebilirsiniz.
+`server` servisi `healthy`, `web` servisi `running` durumuna geçtiğinde güncelleme tamamlanmıştır. Yükseltme sonrası sistemin sorunsuz çalıştığından emin olduktan sonra isterseniz `/data` içindeki eski `.bak` yedeğini silebilirsiniz.
 
 ### Geri alma (Rollback)
 
@@ -57,8 +57,9 @@ Yeni sürümde beklenmeyen bir sorun yaşarsanız:
    docker compose down
    ```
 2. `docker-compose.yml` içindeki görüntü etiketlerini bir önceki sürüm numarasına (ör. `:0.1.0`) sabitleyin.
-3. Zova biçimi yükseldiyse, veri birimindeki `vigil.zova.format-<eski>.bak` dosyasını `vigil.zova` olarak geri yükleyin.
-4. Servisleri yeniden başlatın:
+3. Veri birimindeki `vigil.duckdb` (varsa `vigil.duckdb.wal`) dosyasını silin. Eski bir Vigil sürümü daha yeni bir sürüm tarafından yükseltilmiş DuckDB şemasını açmayı reddeder; veritabanı Zova arşivinden yeniden oluşturulur.
+4. Zova biçimi yükseldiyse, veri birimindeki `vigil.zova.format-<eski>.bak` dosyasını `vigil.zova` olarak geri yükleyin. **Not:** `.bak` yedeği geri yüklendiğinde yükseltme sonrasında indirilmiş olan dosyalar kaybolur (gerektiğinde KAP'tan yeniden indirilebilir).
+5. Servisleri yeniden başlatın:
    ```bash
    docker compose up -d
    ```
@@ -101,7 +102,7 @@ Open `http://127.0.0.1:3000` in your browser or check container health:
 docker compose ps
 ```
 
-Once both `server` and `web` report `healthy`, the upgrade is complete. After confirming everything works as expected, you may remove the old `.bak` backup file inside `/data` to reclaim disk space.
+Once `server` reports `healthy` and `web` is `running`, the upgrade is complete. After confirming everything works as expected, you may remove the old `.bak` backup file inside `/data` to reclaim disk space.
 
 ### Rollback
 
@@ -112,8 +113,9 @@ If you ever need to roll back to a previous release:
    docker compose down
    ```
 2. Pin the image tags in `docker-compose.yml` to the previous release version (for example `:0.1.0`).
-3. If the Zova format changed, restore `vigil.zova.format-<old>.bak` back to `vigil.zova` inside the data volume.
-4. Start the containers again:
+3. Delete `vigil.duckdb` (and `vigil.duckdb.wal`, if present) inside the data volume. An older Vigil release refuses a DuckDB database migrated by a newer version; DuckDB is rebuilt from the Zova archive.
+4. If the Zova format changed, restore `vigil.zova.format-<old>.bak` back to `vigil.zova` inside the data volume. **Note:** Restoring the `.bak` backup discards any files downloaded after the upgrade (they can be re-downloaded from KAP if needed).
+5. Start the containers again:
    ```bash
    docker compose up -d
    ```
