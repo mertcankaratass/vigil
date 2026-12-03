@@ -210,7 +210,7 @@ Vigil runs two containers (server and web app) managed by **Docker**.
 
 1. Make sure Docker Desktop is running.
 2. Double-click **`vigil.bat`** (or run `.\vigil.bat` in PowerShell).
-3. On first start, the launcher pulls the Docker images (`ghcr.io/octacity-org/vigil-server` and `ghcr.io/octacity-org/vigil-web`), waits until both services are healthy, and opens `http://127.0.0.1:3000` in your browser.
+3. On first start, the launcher pulls the Docker images (`ghcr.io/octacity-org/vigil-server` and `ghcr.io/octacity-org/vigil-web`), waits until Vigil is ready, and opens `http://127.0.0.1:3000` in your browser.
 
 #### macOS and Linux
 
