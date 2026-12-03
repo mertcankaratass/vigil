@@ -145,3 +145,80 @@ export async function rebuildDatabase(
   renameSync(tmp, dbPath);
   return out;
 }
+
+/**
+ * Rebuild derived tables inside an already-open DuckDB connection without restarting the server (#162, #173).
+ * Preserves company metadata in `companies`, reloads CPI, parses every latest stored file in Zova,
+ * and recomputes metrics and findings.
+ */
+export async function rebuildInPlace(
+  store: Store,
+  db: Database,
+  options: { onProgress?: (done: number, total: number) => void; cpiFile?: string; config?: VigilConfig } = {},
+): Promise<RebuildSummary> {
+  const ids = store
+    .query("SELECT DISTINCT disclosure_id FROM raw_files ORDER BY disclosure_id")
+    .map((r) => Number(r.disclosure_id));
+
+  const out: RebuildSummary = {
+    disclosures: ids.length,
+    loaded: 0,
+    failed: [],
+    facts: 0,
+    blocked: 0,
+    checks: { passed: 0, failed: 0, not_checked: 0, informational_differences: 0, known_errors: 0 },
+    cpi_months: 0,
+    metric_reports: 0,
+    findings: 0,
+    companies_copied: 0,
+  };
+
+  await db.con.run("BEGIN TRANSACTION");
+  try {
+    await db.con.run("DELETE FROM finding_inputs");
+    await db.con.run("DELETE FROM finding_steps");
+    await db.con.run("DELETE FROM findings");
+    await db.con.run("DELETE FROM metric_inputs");
+    await db.con.run("DELETE FROM metrics");
+    await db.con.run("DELETE FROM check_results");
+    await db.con.run("DELETE FROM facts");
+    await db.con.run("DELETE FROM reports");
+    await db.con.run("COMMIT");
+  } catch (e) {
+    await db.con.run("ROLLBACK");
+    throw e;
+  }
+
+  const config = await prepareFindingsConfig(db, { config: options.config });
+  const cpi = readCpiFile(options.cpiFile ?? CPI_FILE);
+  out.cpi_months = await loadCpiSeries(db, cpi);
+
+  for (const [i, id] of ids.entries()) {
+    const file = latestFile(store, id);
+    if (file === null) continue;
+    const report = checkStoredFile(store, file);
+    if (report.status === "checked") {
+      await loadFiling(db, report.filing, { checks: report.checks });
+      out.loaded += 1;
+      out.facts += report.filing.facts.length;
+      if (report.blocking.length > 0) out.blocked += 1;
+      const c = checkSummary(report.checks);
+      for (const k of Object.keys(c) as (keyof typeof c)[]) out.checks[k] += c[k];
+    } else {
+      out.failed.push({ disclosure_id: id, file_name: file.file_name, reason: report.reason });
+    }
+    options.onProgress?.(i + 1, ids.length);
+  }
+
+  const [metaCount] = await rows(db, "SELECT count(*) AS n FROM companies WHERE mkk_member_oid IS NOT NULL");
+  out.companies_copied = Number(metaCount?.n ?? 0);
+
+  for (const r of await rows(db, "SELECT disclosure_id FROM reports ORDER BY disclosure_id")) {
+    const disclosureId = Number(r.disclosure_id);
+    if (await computeAndStore(db, disclosureId, { cpi })) out.metric_reports += 1;
+    const f = await computeAndStoreFindings(db, disclosureId, { config, storeConfig: false });
+    if (f !== null) out.findings += f.added + f.kept;
+  }
+  await db.con.run("CHECKPOINT");
+  return out;
+}

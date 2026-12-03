@@ -492,6 +492,138 @@ main {
   margin: 0;
 }
 
+/* Settings page panels and form controls (#173, #252, #253). */
+.button-primary {
+  border-color: var(--color-accent);
+  background: var(--color-accent);
+  color: var(--color-on-accent);
+  text-decoration: none;
+  display: inline-block;
+}
+
+.button-primary:hover:not(:disabled) {
+  opacity: 0.92;
+  background: var(--color-accent);
+}
+
+.button-danger {
+  border-color: var(--color-text);
+  background: var(--color-text);
+  color: var(--color-surface);
+}
+
+.button-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.panel {
+  display: grid;
+  gap: var(--space-4);
+  padding: var(--space-6);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius);
+  background: var(--color-surface);
+}
+
+.panel h2 {
+  margin: 0;
+  font-weight: var(--font-weight-heading);
+}
+
+.panel-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.notice {
+  display: block;
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius);
+  background: var(--color-subtle);
+  font-size: var(--font-size-small);
+}
+
+.notice-error {
+  border-color: var(--color-text);
+  font-weight: var(--font-weight-heading);
+}
+
+.disk-metrics {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-4) var(--space-8);
+  margin: 0;
+}
+
+.disk-metrics dt {
+  color: var(--color-muted);
+  font-size: var(--font-size-small);
+}
+
+.disk-metrics dd {
+  margin: 0;
+  font-size: 1.125rem;
+  font-weight: var(--font-weight-heading);
+  font-variant-numeric: tabular-nums;
+}
+
+.settings-form {
+  display: grid;
+  gap: var(--space-4);
+  max-inline-size: 38rem;
+}
+
+.form-field {
+  display: grid;
+  gap: var(--space-1);
+}
+
+.form-field label {
+  font-weight: var(--font-weight-heading);
+}
+
+.field-help {
+  font-size: var(--font-size-small);
+}
+
+.text-input {
+  inline-size: 100%;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius);
+  background: var(--color-page);
+  color: var(--color-text);
+  font: inherit;
+}
+
+.inline-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.inline-form .text-input {
+  inline-size: auto;
+  min-inline-size: 12rem;
+}
+
+.confirm-box {
+  display: grid;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius);
+  background: var(--color-subtle);
+}
+
 @media (max-width: 36rem) {
   .site-header nav {
     order: 1;

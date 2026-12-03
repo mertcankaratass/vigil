@@ -20,15 +20,20 @@ import {
   type Health,
   type ListParams,
   type ListResponse,
+  type LlmSettingsUpdate,
+  type LlmTestResult,
   type Meta,
   type MetricsResponse,
   parseAmount,
   type QualityResponse,
+  type QuarterRemoved,
+  type RebuildResult,
   type Report,
   type Settings,
   type SettingsUpdate,
   type Statement,
   type StatementName,
+  type StorageSummary,
   type Value,
   type VersionSelector,
 } from "@vigil/api-types";
@@ -81,7 +86,7 @@ export function createClient(options: ClientOptions = {}) {
   const base = (options.baseUrl ?? DEFAULT_API_URL).replace(/\/+$/, "");
   const doFetch: Fetch = options.fetch ?? ((input, init) => fetch(input, init));
 
-  async function request<T>(method: "GET" | "PUT" | "POST", path: string, body?: unknown): Promise<T> {
+  async function request<T>(method: "GET" | "PUT" | "POST" | "DELETE", path: string, body?: unknown): Promise<T> {
     let resp: Response;
     try {
       resp = await doFetch(`${base}${path}`, {
@@ -130,6 +135,10 @@ export function createClient(options: ClientOptions = {}) {
     quality: (q: { quarter?: string } = {}) => get<QualityResponse>("/v1/quality", q),
     settings: () => get<Settings>("/v1/settings"),
     updateSettings: (update: SettingsUpdate) => request<Settings>("PUT", "/v1/settings", update),
+    testLlm: (llm?: LlmSettingsUpdate) => request<LlmTestResult>("POST", "/v1/settings/llm/test", llm),
+    storage: () => get<StorageSummary>("/v1/storage"),
+    removeQuarter: (quarter: string) => request<QuarterRemoved>("DELETE", `/v1/quarters/${seg(quarter)}`),
+    rebuildDatabase: () => request<RebuildResult>("POST", "/v1/rebuild"),
     startDownload: (req: DownloadRequest) => request<{ started: string[] }>("POST", "/v1/downloads", req),
     /** URL for the server-sent download events (#227); open it with `EventSource`. */
     downloadEventsUrl: () => `${base}/v1/downloads/events`,

@@ -24,6 +24,7 @@ import { metricRoutes } from "./api/metrics.ts";
 import { reportRoutes } from "./api/reports.ts";
 import { settingsRoutes } from "./api/settings.ts";
 import { statementRoutes } from "./api/statements.ts";
+import { storageRoutes } from "./api/storage.ts";
 import { type CompanyRefresh, refreshCompanyMetadata } from "./company-refresh.ts";
 import type { LinkResult } from "./corrections.ts";
 import { close, connect, type Database } from "./db.ts";
@@ -276,6 +277,13 @@ export async function startServer(options: ServerOptions): Promise<VigilServer> 
         reportRoutes(db),
         statementRoutes(db),
         settingsRoutes(settingsPath),
+        storageRoutes({
+          store,
+          db,
+          rawDir: join(dataDir, "raw"),
+          settingsPath,
+          enqueue: (name, fn) => queue.add(name, fn),
+        }),
         ...(options.routes ?? []),
       ],
       isReady: () => ready,
