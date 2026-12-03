@@ -9,10 +9,22 @@ import { dirname, join, resolve } from "node:path";
 import type { QuarterRemoved, QuarterStorage, StorageSummary } from "@vigil/api-types";
 import { type Database, rows } from "./db.ts";
 import type { Quarter } from "./quarter-downloads.ts";
+import { computeAndStoreFindings, prepareFindingsConfig } from "./report-findings.ts";
+import { computeAndStore } from "./report-metrics.ts";
 import { readSettings, writeSettings } from "./settings.ts";
 import type { Store } from "./zova.ts";
 
 const quarterKey = (year: number, quarter: number) => `${year}-${quarter}`;
+
+/** True when `q` is queued (`pending`) or currently downloading (`running`) in Zova's `quarter_downloads`. */
+export function isQuarterDownloadActive(store: Store, q: Quarter): boolean {
+  return (
+    store.query(
+      "SELECT 1 FROM quarter_downloads WHERE year = ?1 AND quarter = ?2 AND status IN ('pending', 'running') LIMIT 1",
+      [q.year, q.quarter],
+    ).length > 0
+  );
+}
 
 /** Available disk space in bytes at `dir` (walking up until an existing folder is found), or `null` if unavailable. */
 export function freeDiskBytes(dir: string): number | null {
@@ -173,14 +185,54 @@ export async function removeQuarter(
     return { removedFiles: rawRows.length + attRows.length, freedBytes };
   });
 
-  // 2. Delete derived DuckDB rows for this quarter's disclosures.
+  // 2. Find cross-quarter dependents before deleting the quarter's disclosures from DuckDB.
   const reportRows = await rows(
     db,
-    `SELECT disclosure_id FROM reports WHERE year = ${q.year} AND quarter = ${q.quarter}`,
+    `SELECT disclosure_id, company_code, consolidation_type FROM reports WHERE year = ${q.year} AND quarter = ${q.quarter}`,
   );
   const disclosureIds = reportRows.map((r) => BigInt(r.disclosure_id as bigint | number));
+  const affectedMetricIds = new Set<number>();
+  const affectedFindingIds = new Set<number>();
+
   if (disclosureIds.length > 0) {
     const idList = disclosureIds.map((id) => id.toString()).join(", ");
+    const docIdList = disclosureIds.map((id) => `'${id.toString()}'`).join(", ");
+
+    // Remaining reports whose metric_inputs referenced any removed disclosure.
+    for (const r of await rows(
+      db,
+      `SELECT DISTINCT disclosure_id FROM metric_inputs
+       WHERE source_disclosure_id IN (${idList}) AND disclosure_id NOT IN (${idList})`,
+    )) {
+      affectedMetricIds.add(Number(r.disclosure_id));
+    }
+
+    // Removing a year-end (Q4) report also affects the next year's Q1-Q3 TTM metrics for those companies.
+    if (q.quarter === 4) {
+      const companies = [...new Set(reportRows.map((r) => String(r.company_code)))];
+      for (const company of companies) {
+        const quoted = company.replaceAll("'", "''");
+        for (const r of await rows(
+          db,
+          `SELECT disclosure_id FROM reports
+           WHERE company_code = '${quoted}' AND year = ${q.year + 1} AND quarter < 4
+             AND disclosure_id NOT IN (${idList})`,
+        )) {
+          affectedMetricIds.add(Number(r.disclosure_id));
+        }
+      }
+    }
+
+    // Remaining reports whose finding_inputs referenced a removed disclosure or period.
+    for (const r of await rows(
+      db,
+      `SELECT DISTINCT disclosure_id FROM finding_inputs
+       WHERE (document_id IN (${docIdList}) OR (report_year = ${q.year} AND report_quarter = ${q.quarter}))
+         AND disclosure_id NOT IN (${idList})`,
+    )) {
+      affectedFindingIds.add(Number(r.disclosure_id));
+    }
+
     await db.con.run("BEGIN TRANSACTION");
     try {
       await db.con.run(`DELETE FROM finding_inputs WHERE disclosure_id IN (${idList})`);
@@ -191,10 +243,31 @@ export async function removeQuarter(
       await db.con.run(`DELETE FROM check_results WHERE disclosure_id IN (${idList})`);
       await db.con.run(`DELETE FROM facts WHERE disclosure_id IN (${idList})`);
       await db.con.run(`DELETE FROM reports WHERE disclosure_id IN (${idList})`);
+
+      // Clear stale findings of affected reports across all config versions before recomputing,
+      // so no older config version retains a finding_inputs row pointing at the removed quarter.
+      if (affectedFindingIds.size > 0) {
+        const affectedList = [...affectedFindingIds].join(", ");
+        await db.con.run(`DELETE FROM finding_inputs WHERE disclosure_id IN (${affectedList})`);
+        await db.con.run(`DELETE FROM finding_steps WHERE disclosure_id IN (${affectedList})`);
+        await db.con.run(`DELETE FROM findings WHERE disclosure_id IN (${affectedList})`);
+      }
       await db.con.run("COMMIT");
     } catch (e) {
       await db.con.run("ROLLBACK");
       throw e;
+    }
+
+    // Recompute affected reports' metrics and findings from the remaining database so cross-quarter
+    // values become not_computable (missing_input) instead of keeping dangling sources.
+    for (const id of affectedMetricIds) {
+      await computeAndStore(db, id);
+    }
+    if (affectedFindingIds.size > 0) {
+      const config = await prepareFindingsConfig(db);
+      for (const id of affectedFindingIds) {
+        await computeAndStoreFindings(db, id, { config, storeConfig: false });
+      }
     }
   }
 

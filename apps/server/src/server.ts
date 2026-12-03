@@ -282,6 +282,7 @@ export async function startServer(options: ServerOptions): Promise<VigilServer> 
           db,
           rawDir: join(dataDir, "raw"),
           settingsPath,
+          downloads,
           enqueue: (name, fn) => queue.add(name, fn),
         }),
         ...(options.routes ?? []),

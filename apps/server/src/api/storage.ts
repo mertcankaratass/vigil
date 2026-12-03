@@ -6,10 +6,11 @@
  */
 import type { RebuildResult } from "@vigil/api-types";
 import type { Database } from "../db.ts";
-import { quarterDiskUsage, removeQuarter } from "../quarter-storage.ts";
+import { isQuarterDownloadActive, quarterDiskUsage, removeQuarter } from "../quarter-storage.ts";
 import { rebuildInPlace } from "../rebuild.ts";
 import type { Store } from "../zova.ts";
-import type { Routes } from "./app.ts";
+import { ApiError, type Routes } from "./app.ts";
+import type { Downloads } from "./downloads.ts";
 import { parseQuarterParam } from "./validation.ts";
 
 export interface StorageRoutesOptions {
@@ -18,6 +19,8 @@ export interface StorageRoutesOptions {
   rawDir?: string;
   settingsPath?: string;
   freeBytes?: () => number | null;
+  /** Active download manager, used to reject quarter removal with 409 conflict while downloading or queued. */
+  downloads?: Downloads;
   /** Serialize DuckDB writes through the server's write queue when available. */
   enqueue?: <T>(name: string, fn: () => Promise<T>) => Promise<T>;
   /** Replaceable in tests. */
@@ -39,12 +42,27 @@ export function storageRoutes(options: StorageRoutesOptions): Routes {
 
     v1.delete("/quarters/:quarter", async (c) => {
       const q = parseQuarterParam(c.req.param("quarter"), "quarter");
-      const removed = await runWrite(`remove quarter ${q.year}-${q.quarter}`, () =>
-        removeQuarter(options.store, options.db, q, {
+      const label = `${q.year}-${q.quarter}`;
+      const assertNotDownloading = () => {
+        const active = options.downloads
+          ? options.downloads.isQuarterActive(q)
+          : isQuarterDownloadActive(options.store, q);
+        if (active) {
+          throw new ApiError(
+            "conflict",
+            `${label} dönemi şu an indiriliyor veya sırada bekliyor; indirme tamamlanmadan kaldırılamaz.`,
+            { quarter: label },
+          );
+        }
+      };
+      assertNotDownloading();
+      const removed = await runWrite(`remove quarter ${label}`, () => {
+        assertNotDownloading();
+        return removeQuarter(options.store, options.db, q, {
           rawDir: options.rawDir,
           settingsPath: options.settingsPath,
-        }),
-      );
+        });
+      });
       return c.json(removed, 200);
     });
 
