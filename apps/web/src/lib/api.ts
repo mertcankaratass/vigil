@@ -11,6 +11,8 @@ import {
   type Company,
   type CompanyDetail,
   type DownloadRequest,
+  type DownloadStarted,
+  type DownloadState,
   type ErrorCode,
   type ErrorResponse,
   type FactVersionsResponse,
@@ -139,7 +141,8 @@ export function createClient(options: ClientOptions = {}) {
     storage: () => get<StorageSummary>("/v1/storage"),
     removeQuarter: (quarter: string) => request<QuarterRemoved>("DELETE", `/v1/quarters/${seg(quarter)}`),
     rebuildDatabase: () => request<RebuildResult>("POST", "/v1/rebuild"),
-    startDownload: (req: DownloadRequest) => request<{ started: string[] }>("POST", "/v1/downloads", req),
+    downloads: () => get<DownloadState>("/v1/downloads"),
+    startDownload: (req: DownloadRequest) => request<DownloadStarted>("POST", "/v1/downloads", req),
     /** URL for the server-sent download events (#227); open it with `EventSource`. */
     downloadEventsUrl: () => `${base}/v1/downloads/events`,
   };

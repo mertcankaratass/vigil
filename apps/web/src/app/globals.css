@@ -208,6 +208,11 @@ main {
   margin-inline-start: auto;
 }
 
+.table thead .period-label {
+  background: var(--color-surface);
+  font-weight: normal;
+}
+
 .table-scroll {
   overflow: auto;
   border: 1px solid var(--color-line);
@@ -492,7 +497,7 @@ main {
   margin: 0;
 }
 
-/* Settings page panels and form controls (#173, #252, #253). */
+/* First-run setup and settings page panels/forms (#165, #173, #250-#253). */
 .button-primary {
   border-color: var(--color-accent);
   background: var(--color-accent);
@@ -550,9 +555,62 @@ main {
   font-size: var(--font-size-small);
 }
 
+.notice-warning {
+  border-color: var(--color-accent);
+}
+
 .notice-error {
   border-color: var(--color-text);
   font-weight: var(--font-weight-heading);
+}
+
+.quarter-fieldset {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.quarter-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr));
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.quarter-option {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-3);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius);
+  background: var(--color-page);
+  cursor: pointer;
+}
+
+.quarter-option[data-checked="true"] {
+  border-color: var(--color-accent);
+  background: var(--color-subtle);
+}
+
+.quarter-option-main {
+  display: grid;
+  flex: 1;
+  min-inline-size: 0;
+}
+
+.quarter-option-size {
+  font-size: var(--font-size-small);
+  font-variant-numeric: tabular-nums;
+}
+
+.disk-summary {
+  display: grid;
+  gap: var(--space-4);
+  padding-block-start: var(--space-4);
+  border-block-start: 1px solid var(--color-line);
 }
 
 .disk-metrics {
@@ -572,6 +630,47 @@ main {
   font-size: 1.125rem;
   font-weight: var(--font-weight-heading);
   font-variant-numeric: tabular-nums;
+}
+
+.progress-list {
+  display: grid;
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.progress-item {
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius);
+  background: var(--color-page);
+}
+
+.progress-item-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.progress-item-meta {
+  font-size: var(--font-size-small);
+  font-variant-numeric: tabular-nums;
+}
+
+.progress-bar {
+  inline-size: 100%;
+  block-size: 0.625rem;
+  accent-color: var(--color-accent);
+}
+
+.error-list {
+  margin: 0;
+  padding-inline-start: var(--space-6);
+  font-size: var(--font-size-small);
 }
 
 .settings-form {

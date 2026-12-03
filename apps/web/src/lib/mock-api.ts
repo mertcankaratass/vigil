@@ -2,6 +2,8 @@ import {
   type Company,
   type DownloadEvent,
   type DownloadRequest,
+  type DownloadStarted,
+  type DownloadState,
   ERROR_STATUS,
   type ErrorCode,
   type ErrorResponse,
@@ -292,25 +294,49 @@ app.post("/rebuild", (context) =>
     findings: 1,
   } satisfies RebuildResult),
 );
+app.get("/downloads", (context) => {
+  const quarters = [...new Set([...state.settings.quarters, ...meta.quarters.map((q) => q.quarter)])]
+    .sort()
+    .map((quarter) => {
+      const loaded = meta.quarters.find((item) => item.quarter === quarter);
+      return {
+        quarter,
+        status: loaded ? ("done" as const) : ("pending" as const),
+        files_stored: loaded?.files ?? 0,
+        files_failed: 0,
+        error: null,
+      };
+    });
+  return context.json({
+    running: false,
+    free_bytes: 50_000_000_000,
+    quarters,
+  } satisfies DownloadState);
+});
 app.post("/downloads", async (context) => {
   const body = await context.req.json<DownloadRequest | null>();
   if (!validQuarters(body?.quarters) || body.quarters.length === 0) return invalid("quarters");
-  const started = [...new Set(body.quarters)];
-  state.downloadEvents = started.flatMap((quarter): DownloadEvent[] => {
+  const added = [...new Set(body.quarters)];
+  state.downloadEvents = added.flatMap((quarter): DownloadEvent[] => {
     const total = meta.quarters.find((item) => item.quarter === quarter)?.files ?? 0;
     return [
       { type: "progress", quarter, done: total, total },
       { type: "done", quarter, stored: total, failed: 0 },
     ];
   });
-  return context.json({ started });
+  return context.json({ added, running: false } satisfies DownloadStarted, 202);
 });
 app.get(
   "/downloads/events",
   () =>
-    new Response(`: Vigil\n\n${state.downloadEvents.map((event) => `data: ${JSON.stringify(event)}\n\n`).join("")}`, {
-      headers: { "Content-Type": "text/event-stream; charset=utf-8", "Cache-Control": "no-cache" },
-    }),
+    new Response(
+      `: Vigil\n\n${state.downloadEvents
+        .map((event, index) => `id: ${index + 1}\nevent: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`)
+        .join("")}`,
+      {
+        headers: { "Content-Type": "text/event-stream; charset=utf-8", "Cache-Control": "no-cache" },
+      },
+    ),
 );
 
 // Enough of the OpenAPI document for clients to discover the mock operations.
@@ -332,7 +358,7 @@ const operations = {
   "/v1/storage": ["get"],
   "/v1/quarters/{quarter}": ["delete"],
   "/v1/rebuild": ["post"],
-  "/v1/downloads": ["post"],
+  "/v1/downloads": ["get", "post"],
   "/v1/downloads/events": ["get"],
   "/v1/openapi.json": ["get"],
 } satisfies Record<
@@ -340,7 +366,6 @@ const operations = {
   | "/v1/settings/llm/test"
   | "/v1/quarters/{quarter}"
   | "/v1/rebuild"
-  | "/v1/downloads"
   | "/v1/downloads/events"
   | "/v1/openapi.json",
   string[]
