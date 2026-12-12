@@ -35,7 +35,7 @@ Option 4.
 
 - No database server in the Docker setup.
 - A parser change (as in decision 0005) can be applied to all data by rebuilding DuckDB from Zova, without downloading from KAP again.
-- DuckDB allows one writing process per file; the server is a single process (decision 0010), so the collector, processor and API share one connection.
+- DuckDB allows one writing process per file; the server is a single process (decision 0010), so the collector, processor and API share one database. Writes share one connection; API reads use a connection per query to the same database (#483).
 - Zova's file format versions need explicit migration between releases; the app runs it on upgrade and keeps the old file until the new one is validated.
 - A hosted multi-user service later will need its own design for both stores.
 - Updates decision 0002: the bitemporal schema stays, in DuckDB; the planned move to PostgreSQL is dropped.

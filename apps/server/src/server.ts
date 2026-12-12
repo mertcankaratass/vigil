@@ -29,7 +29,7 @@ import { statementRoutes } from "./api/statements.ts";
 import { storageRoutes } from "./api/storage.ts";
 import { type CompanyRefresh, refreshCompanyMetadata } from "./company-refresh.ts";
 import type { LinkResult } from "./corrections.ts";
-import { close, connect, type Database } from "./db.ts";
+import { close, connect, type Database, readerOf } from "./db.ts";
 import type { KapClient } from "./kap.ts";
 import { type PollResult, startPolling } from "./poller.ts";
 import { loadInto, type ProcessSummary, processPending } from "./processor.ts";
@@ -269,17 +269,19 @@ export async function startServer(options: ServerOptions): Promise<VigilServer> 
     });
     // A download stopped by the last shutdown continues (#206).
     if (options.collect !== false && quarterDownloads(store).some((q) => q.status !== "done")) downloads.start([]);
+    // Requests run at the same time; read routes take a connection per query (#483). Writes go through the queue.
+    const reader = readerOf(db);
     const app = createApp({
       routes: [
-        companyRoutes(db, { store }),
+        companyRoutes(reader, { store }),
         downloadRoutes(downloads),
-        factVersionRoutes(db),
-        findingRoutes(db),
-        metaRoutes({ db }),
-        metricRoutes(db),
-        qualityRoutes(db),
-        reportRoutes(db),
-        statementRoutes(db),
+        factVersionRoutes(reader),
+        findingRoutes(reader),
+        metaRoutes({ db: reader }),
+        metricRoutes(reader),
+        qualityRoutes(reader),
+        reportRoutes(reader),
+        statementRoutes(reader),
         settingsRoutes(settingsPath),
         storageRoutes({
           store,

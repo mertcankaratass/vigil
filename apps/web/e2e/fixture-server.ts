@@ -22,6 +22,10 @@ const server = await startServer({
   port,
   host: "127.0.0.1",
   collect: false,
+  // Print the server's warnings and errors, so a failing request can be traced in the CI log (#483).
+  log: (level, message, fields) => {
+    if (level !== "info") console.error(`[api ${level}] ${message}`, fields ?? "");
+  },
 });
 
 const STATEMENT_TYPE_MAP: Record<string, "BALANCE_SHEET" | "INCOME_STATEMENT" | "CASH_FLOW_INDIRECT"> = {

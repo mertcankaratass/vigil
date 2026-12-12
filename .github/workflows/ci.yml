@@ -33,10 +33,23 @@ jobs:
       - run: bun install --frozen-lockfile
       - name: Build apps/web
         run: bun run --cwd apps/web build
+      # The standalone server does not serve .next/static on its own; the Docker image copies it the same way.
+      - name: Place the static files next to the standalone server
+        run: cp -r apps/web/.next/static apps/web/.next/standalone/apps/web/.next/static
       - name: Install Playwright Chromium
         run: bun x --cwd apps/web playwright install --with-deps chromium
       - name: Run Playwright E2E tests
         run: bun run test:e2e
+      # Error context, screenshots and traces of a failed run (#483).
+      - name: Keep the Playwright results of a failed run
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-results
+          path: |
+            apps/web/test-results/
+            apps/web/playwright-report/
+          retention-days: 7
 
   # Golden dataset and other raw-file tests (#128, decision 0007). The raw KAP files are not in the
   # repository: the files listed in tests/raw_files.txt are downloaded from KAP and cached, so KAP is

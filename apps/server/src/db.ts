@@ -146,6 +146,22 @@ export function parseDirectory(rawDir: string): [ParsedFiling[], ParseReport] {
 export interface Database {
   instance: DuckDBInstance;
   con: DuckDBConnection;
+  /**
+   * When true, `rows` runs each query on a connection of its own (see `readerOf`). Writes, transactions and the
+   * appender always use `con`.
+   */
+  connectionPerQuery?: boolean;
+}
+
+/**
+ * The same database for readers that run at the same time, such as API requests (#483). A DuckDB connection runs one
+ * query at a time: two queries started together on one connection can fail with "Failed to execute prepared
+ * statement". DuckDB allows any number of connections to one instance in the same process, so each query of a reader
+ * gets its own short-lived connection and sees the last committed data. The one writing connection stays the single
+ * writer (decision 0009).
+ */
+export function readerOf(db: Database): Database {
+  return { instance: db.instance, con: db.con, connectionPerQuery: true };
 }
 
 /** Open (or create) a database and bring its schema up to date (#182). `:memory:` for an in-memory database. */
@@ -182,8 +198,17 @@ export function close(db: Database): void {
 
 /** Run a query and return its rows as plain objects (bigints for integers, strings for dates). */
 export async function rows(db: Database, sql: string, values: unknown[] = []): Promise<Record<string, unknown>[]> {
-  const reader = await db.con.runAndReadAll(sql, values as never);
-  return reader.getRowObjectsJS() as Record<string, unknown>[];
+  if (!db.connectionPerQuery) {
+    const reader = await db.con.runAndReadAll(sql, values as never);
+    return reader.getRowObjectsJS() as Record<string, unknown>[];
+  }
+  const con = await db.instance.connect();
+  try {
+    const reader = await con.runAndReadAll(sql, values as never);
+    return reader.getRowObjectsJS() as Record<string, unknown>[];
+  } finally {
+    con.closeSync();
+  }
 }
 
 function appendDate(app: DuckDBAppender, d: string | null): void {
