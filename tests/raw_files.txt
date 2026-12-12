@@ -21,3 +21,8 @@
 # packages/core/test/families.test.ts (par-banks, #124)
 2026_2/ALBRK-ALK_1644744_2026_2.xls
 2026_2/ALBRK-ALK_1644748_2026_2.xls
+
+# packages/core/test/company-types-filings.test.ts (#402)
+2026_2/CMSAN_1664840_2026_2.xls
+2026_2/MILKS_1683354_2026_2.xls
+2026_2/TARFN_1652722_2026_2.xls
