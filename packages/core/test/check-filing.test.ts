@@ -9,6 +9,7 @@ import { blockingFailures, checkFiling, type FilingCheck, filingQuality, type Pa
 import { filing, katmrFromGolden } from "./helpers.ts";
 
 const AKTVK = 1647085; // the disclosure listed in known-errors.ts
+const TRMEN = 1695410; // TRMEN-TVM 2026/3 (#370)
 
 function withValue(f: ParsedFiling, rowId: string, column: string, delta: bigint): ParsedFiling {
   let found = false;
@@ -141,5 +142,21 @@ describe("known filing errors", () => {
     expect(q.known_errors).toBe(1);
     expect(q.failed).toBe(failures);
     expect(q.error).toContain("AKTVK 2026/2");
+  });
+
+  test("TRMEN-TVM 2026/3 (#370) is recorded as a known error while staying blocked", () => {
+    const trmen = asDisclosure(
+      withValue(katmrFromGolden(), "general_role_210015-row-294", "col-order-class-4", 1000n),
+      TRMEN,
+    );
+    const checks = checkFiling(trmen);
+    const c = checks.find((x) => x.name === PARENT_PROFIT) as FilingCheck;
+    expect(c.status).toBe("fail");
+    expect(c.severity).toBe("blocking");
+    expect(c.known_error).toContain("TRMEN-TVM 2026/3");
+    expect(blockingFailures(checks).map((x) => x.name)).toContain(PARENT_PROFIT);
+    const q = filingQuality(trmen);
+    expect(q.known_errors).toBe(1);
+    expect(q.error).toContain("TRMEN-TVM 2026/3");
   });
 });
