@@ -1,13 +1,26 @@
 /**
- * Filter investment-advice and directive language from LLM explanations (#88, docs/legal.md #12).
+ * Filter investment-advice and directive language from LLM explanations (#88, docs/legal.md §4).
  *
- * Vigil presents financial information, never investment advice or directive recommendations.
+ * `ADVICE_RULES` mirrors the Turkish and English table in `docs/legal.md` §4 phrase for phrase, so the
+ * documentation and code stay a single list (enforced by `apps/server/test/advice-filter.test.ts`).
+ *
+ * Callers must pass only the generated explanation body — never the static UI disclaimer from
+ * `docs/legal.md` §3 ("Vigil yatırım tavsiyesi vermez..." / "Vigil does not give investment advice..."),
+ * because the disclaimer itself mentions forbidden terms such as `hedef fiyat`, `buy`, `sell`, and `hold`.
+ *
  * Provider-agnostic: callers pass a generation callback (from any provider configured in settings, #253)
  * and this module checks the output, optionally regenerating on match or blocking with `AdviceFilterError`.
  */
 
 export type AdviceLanguage = "tr" | "en";
-export type AdviceCategory = "buy_sell_hold" | "target_or_forecast" | "advice_or_signal" | "directive_wording";
+export type AdviceCategory =
+  | "buy_sell_hold"
+  | "target_or_forecast"
+  | "valuation_judgment"
+  | "recommendation"
+  | "directive_warning"
+  | "signal_framing"
+  | "promise_or_safety";
 
 export interface AdviceRule {
   phrase: string;
@@ -43,87 +56,72 @@ function rule(language: AdviceLanguage, category: AdviceCategory, phrase: string
 }
 
 /**
- * Turkish and English forbidden phrases from docs/legal.md (#12).
- * Uses word boundaries so neutral accounting terms (e.g. "satışların maliyeti", "ticari alacaklar",
- * "holding", "cost of sales", "buyback") do not trigger false positives.
+ * Exact Turkish and English phrases from `docs/legal.md` §4 ("Words and phrases to avoid in user-facing text").
+ * Word boundaries ensure neutral accounting terms (e.g. "satışların maliyeti", "ticari alacaklar",
+ * "tutar", "holding", "cost of sales", "buyback") do not trigger false positives.
  */
 export const ADVICE_RULES: readonly AdviceRule[] = [
-  // Turkish: buy / sell / hold recommendations
-  rule("tr", "buy_sell_hold", "al-sat"),
-  rule("tr", "buy_sell_hold", "alım tavsiyesi"),
-  rule("tr", "buy_sell_hold", "satım tavsiyesi"),
-  rule("tr", "buy_sell_hold", "al tavsiyesi"),
-  rule("tr", "buy_sell_hold", "sat tavsiyesi"),
-  rule("tr", "buy_sell_hold", "tut tavsiyesi"),
-  rule("tr", "buy_sell_hold", "al önerisi"),
-  rule("tr", "buy_sell_hold", "sat önerisi"),
-  rule("tr", "buy_sell_hold", "tut önerisi"),
-  rule("tr", "buy_sell_hold", "hisseyi alın"),
-  rule("tr", "buy_sell_hold", "hisseyi satın"),
-  rule("tr", "buy_sell_hold", "elden çıkarın"),
-  rule("tr", "buy_sell_hold", "portföye ekleyin"),
-
-  // Turkish: price targets and return forecasts
-  rule("tr", "target_or_forecast", "hedef fiyat"),
-  rule("tr", "target_or_forecast", "fiyat hedefi"),
-  rule("tr", "target_or_forecast", "getiri tahmini"),
-  rule("tr", "target_or_forecast", "fiyat tahmini"),
-  rule("tr", "target_or_forecast", "hisse yükselecek"),
-  rule("tr", "target_or_forecast", "hisse düşecek"),
-  rule("tr", "target_or_forecast", "yükseliş potansiyeli"),
-
-  // Turkish: investment advice and signal framing (docs/legal.md §1)
-  rule("tr", "advice_or_signal", "yatırım tavsiyesi"),
-  rule("tr", "advice_or_signal", "yatırım önerisi"),
-  rule("tr", "advice_or_signal", "al sinyali"),
-  rule("tr", "advice_or_signal", "sat sinyali"),
-  rule("tr", "advice_or_signal", "sinyal"),
-
-  // Turkish: directive / alarming / personalised wording (docs/legal.md §1)
-  rule("tr", "directive_wording", "alım fırsatı"),
-  rule("tr", "directive_wording", "satım fırsatı"),
-  rule("tr", "directive_wording", "fırsat"),
-  rule("tr", "directive_wording", "kaçının"),
-  rule("tr", "directive_wording", "uzak durun"),
-  rule("tr", "directive_wording", "kırmızı bayrak"),
-  rule("tr", "directive_wording", "tehlike"),
-  rule("tr", "directive_wording", "sizin için uygun"),
-
-  // English: buy / sell / hold recommendations & ratings
-  rule("en", "buy_sell_hold", "strong buy"),
-  rule("en", "buy_sell_hold", "strong sell"),
+  // Row 1: buy / sell / hold / buying & selling opportunity
+  rule("tr", "buy_sell_hold", "al"),
+  rule("tr", "buy_sell_hold", "sat"),
+  rule("tr", "buy_sell_hold", "tut"),
+  rule("tr", "buy_sell_hold", "alım fırsatı"),
+  rule("tr", "buy_sell_hold", "satış fırsatı"),
   rule("en", "buy_sell_hold", "buy"),
   rule("en", "buy_sell_hold", "sell"),
-  rule("en", "buy_sell_hold", "hold rating"),
-  rule("en", "buy_sell_hold", "hold recommendation"),
-  rule("en", "buy_sell_hold", "outperform"),
-  rule("en", "buy_sell_hold", "underperform"),
-  rule("en", "buy_sell_hold", "overweight"),
-  rule("en", "buy_sell_hold", "underweight"),
+  rule("en", "buy_sell_hold", "hold"),
+  rule("en", "buy_sell_hold", "buying opportunity"),
 
-  // English: price targets and return forecasts
+  // Row 2: target price / upside / price direction forecasts
+  rule("tr", "target_or_forecast", "hedef fiyat"),
+  rule("tr", "target_or_forecast", "potansiyel getiri"),
+  rule("tr", "target_or_forecast", "prim yapar"),
+  rule("tr", "target_or_forecast", "düşer"),
+  rule("tr", "target_or_forecast", "yükselir"),
   rule("en", "target_or_forecast", "target price"),
-  rule("en", "target_or_forecast", "price target"),
-  rule("en", "target_or_forecast", "return forecast"),
-  rule("en", "target_or_forecast", "price forecast"),
-  rule("en", "target_or_forecast", "upside potential"),
+  rule("en", "target_or_forecast", "upside"),
+  rule("en", "target_or_forecast", "will rise"),
+  rule("en", "target_or_forecast", "will fall"),
 
-  // English: investment advice and signal framing
-  rule("en", "advice_or_signal", "investment advice"),
-  rule("en", "advice_or_signal", "buy signal"),
-  rule("en", "advice_or_signal", "sell signal"),
-  rule("en", "advice_or_signal", "buy recommendation"),
-  rule("en", "advice_or_signal", "sell recommendation"),
+  // Row 3: valuation judgments
+  rule("tr", "valuation_judgment", "ucuz"),
+  rule("tr", "valuation_judgment", "pahalı"),
+  rule("tr", "valuation_judgment", "iskontolu"),
+  rule("tr", "valuation_judgment", "değerinin altında"),
+  rule("en", "valuation_judgment", "cheap"),
+  rule("en", "valuation_judgment", "expensive"),
+  rule("en", "valuation_judgment", "undervalued"),
+  rule("en", "valuation_judgment", "overvalued"),
 
-  // English: directive / alarming / personalised wording (docs/legal.md §1)
-  rule("en", "directive_wording", "avoid"),
-  rule("en", "directive_wording", "stay away"),
-  rule("en", "directive_wording", "red flag"),
-  rule("en", "directive_wording", "opportunity"),
-  rule("en", "directive_wording", "suitable for you"),
+  // Row 4: recommendations & portfolio actions
+  rule("tr", "recommendation", "tavsiye ederiz"),
+  rule("tr", "recommendation", "öneririz"),
+  rule("tr", "recommendation", "portföye ekleyin"),
+  rule("en", "recommendation", "we recommend"),
+  rule("en", "recommendation", "add to portfolio"),
+
+  // Row 5: alarming / directive warnings
+  rule("tr", "directive_warning", "riskli hisse"),
+  rule("tr", "directive_warning", "tehlike"),
+  rule("tr", "directive_warning", "kırmızı alarm"),
+  rule("tr", "directive_warning", "kaçının"),
+  rule("en", "directive_warning", "risky stock"),
+  rule("en", "directive_warning", "danger"),
+  rule("en", "directive_warning", "red flag"),
+  rule("en", "directive_warning", "avoid"),
+
+  // Row 6: signal framing
+  rule("tr", "signal_framing", "sinyal"),
+  rule("en", "signal_framing", "trading signal"),
+
+  // Row 7: safety / return promises
+  rule("tr", "promise_or_safety", "güvenli liman"),
+  rule("tr", "promise_or_safety", "kazandırır"),
+  rule("en", "promise_or_safety", "safe haven"),
+  rule("en", "promise_or_safety", "will make money"),
 ];
 
-/** Check text for forbidden Turkish or English investment-advice language. */
+/** Check text for forbidden Turkish or English investment-advice language from `docs/legal.md` §4. */
 export function checkInvestmentAdvice(text: string): AdviceCheckResult {
   const trText = text.toLocaleLowerCase("tr-TR");
   const enText = text.toLowerCase();
