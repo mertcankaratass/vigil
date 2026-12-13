@@ -41,12 +41,12 @@ import {
   type Input,
   type IsoDate,
   liabilitiesToAssets,
-  marginChangePoints,
   netDebtToEbitda,
   netDebtToEquity,
   notComputable,
   notReported,
   ok,
+  pyRound,
   quickRatio,
   type Result,
   ttmFlow,
@@ -474,14 +474,18 @@ export function computeReportMetrics(report: ReportCells, context: MetricContext
       "gross_profit:three_month / revenue:three_month (a year earlier)",
       before3.inputs,
     );
-    const points = marginChangePoints(now3.result, before3.result);
+    const changeInputs = collect({ gross_margin: now3.result, "gross_margin:prior_year": before3.result });
+    const changeBps: Result<number> =
+      "values" in changeInputs
+        ? ok(pyRound((changeInputs.values.gross_margin - changeInputs.values["gross_margin:prior_year"]) * 10_000))
+        : changeInputs;
     add(
       "gross_margin_change",
       "three_month",
       p(now3, flowEnd),
-      points.status === "ok" ? ok(points.value * 100) : points,
+      changeBps,
       "bps",
-      "(gross_margin - gross_margin:prior_year) × 10000",
+      "round((gross_margin - gross_margin:prior_year) × 10000) (half to even)",
       [derived("gross_margin", now3.result, "ratio"), derived("gross_margin:prior_year", before3.result, "ratio")],
     );
   }

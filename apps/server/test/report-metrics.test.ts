@@ -8,7 +8,8 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { type CpiSeries, parseCpiCsv, parseKapXls } from "@vigil/core";
+import { type CpiSeries, detectGrossMarginDeviation, parseCpiCsv, parseKapXls } from "@vigil/core";
+import { CONFIG, katmrFromGolden, MANUFACTURING } from "../../../packages/core/test/helpers.ts";
 import { close, connect, type Database, loadFiling, rows } from "../src/db.ts";
 import { emit } from "../src/events.ts";
 import { readMetrics } from "../src/metrics-store.ts";
@@ -422,4 +423,58 @@ test("the rebuild computes every report's metrics once all are loaded", async ()
   close(rebuilt);
   store.close();
   rmSync(dir, { recursive: true, force: true });
+});
+
+describe("gross_margin_change basis points rounding (#473)", () => {
+  function q2WithThreeMonthMargins(disclosureId: number, revC: number, gpC: number, revP: number, gpP: number) {
+    const f = q2({ disclosureId });
+    const income = f.tables[1] as FixtureTable;
+    income.rows = [
+      { row: 3, label: "Hasılat", values: { 4: revC, 5: revP, 6: revC, 7: revP } },
+      { row: 4, label: "Satışların Maliyeti", values: { 4: gpC - revC, 5: gpP - revP, 6: gpC - revC, 7: gpP - revP } },
+      { row: 5, label: "TİCARİ FAALİYETLERDEN BRÜT KAR (ZARAR)", values: { 4: gpC, 5: gpP, 6: gpC, 7: gpP } },
+      { row: 31, label: "BRÜT KAR (ZARAR)", values: { 4: gpC, 5: gpP, 6: gpC, 7: gpP } },
+      ...income.rows.filter((r) => r.row !== 3 && r.row !== 31),
+    ];
+    return f;
+  }
+
+  test("stores KATMR 2026/2 gross_margin_change as whole bps matching S1 delta_bps", async () => {
+    const katmr = katmrFromGolden();
+    await loadFiling(db, katmr);
+    await refreshMetrics(db, katmr.disclosure_id, { cpi: CPI });
+
+    const s1 = detectGrossMarginDeviation(katmr, CONFIG, MANUFACTURING);
+    expect(s1).not.toBeNull();
+    const stored = await metric(katmr.disclosure_id, "gross_margin_change", "three_month");
+    expect(stored?.unit).toBe("bps");
+    expect(stored?.value).toBe(String(s1?.summary_metrics.delta_bps));
+    expect(stored?.value).toMatch(/^-?\d+$/);
+    expect(stored?.formula).toBe("round((gross_margin - gross_margin:prior_year) × 10000) (half to even)");
+  });
+
+  test("rounds exact .5 bps ties half-to-even symmetrically, matching S1", async () => {
+    const rev = 320_000_000;
+    const cases = [
+      { id: 9_100_101, gpC: 210_000_000, gpP: 160_000_000, expected: "1562" }, // +1562.5 bps -> 1562 (even)
+      { id: 9_100_102, gpC: 110_000_000, gpP: 160_000_000, expected: "-1562" }, // -1562.5 bps -> -1562 (even)
+      { id: 9_100_103, gpC: 230_000_000, gpP: 160_000_000, expected: "2188" }, // +2187.5 bps -> 2188 (even)
+      { id: 9_100_104, gpC: 90_000_000, gpP: 160_000_000, expected: "-2188" }, // -2187.5 bps -> -2188 (even)
+    ];
+
+    for (const c of cases) {
+      const filing = parse(q2WithThreeMonthMargins(c.id, rev, c.gpC, rev, c.gpP));
+      await loadFiling(db, filing);
+      await refreshMetrics(db, c.id, { cpi: CPI });
+
+      const s1 = detectGrossMarginDeviation(filing, CONFIG, MANUFACTURING);
+      expect(s1).not.toBeNull();
+      expect(String(s1?.summary_metrics.delta_bps)).toBe(c.expected);
+
+      const stored = await metric(c.id, "gross_margin_change", "three_month");
+      expect(stored?.value).toBe(c.expected);
+      expect(stored?.value).toBe(String(s1?.summary_metrics.delta_bps));
+      expect(stored?.value).toMatch(/^-?\d+$/);
+    }
+  });
 });
