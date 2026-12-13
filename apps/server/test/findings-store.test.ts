@@ -116,7 +116,7 @@ describe("writeFindings", () => {
       ["2026-2-TSTGN-restated_comparatives", "12", "count", V],
     ]);
     expect(stored[0]?.created_at).toEqual(new Date("2026-11-16T08:00:00Z"));
-    expect(stored[0]?.title).toBe(s1().neutral_title);
+    expect("title" in (stored[0] ?? {})).toBe(false);
   });
 
   test("a rerun creates no duplicates and keeps when each finding was first found", async () => {
@@ -183,4 +183,31 @@ test("migration 7 adds an empty findings table to a version 6 database", async (
   );
   expect(await migrate(con)).toEqual(MIGRATIONS.filter((m) => m.version > 6).map((m) => m.version));
   expect((await con.runAndReadAll("SELECT count(*) AS n FROM findings")).getRowObjectsJS()).toEqual([{ n: 0n }]);
+});
+
+test("migration 10 drops findings.title from a version 9 database without losing findings (#411)", async () => {
+  const con = await (await DuckDBInstance.create(":memory:")).connect();
+  await migrate(
+    con,
+    MIGRATIONS.filter((m) => m.version <= 9),
+  );
+  await con.run(
+    `INSERT INTO findings (id, rule, company_code, disclosure_id, year, quarter, title, size_value, size_unit,
+       rank_score, summary, formula, config_version, created_at, calculation_formula, definition_id)
+     VALUES ('2026-2-KATMR-gross_margin_change', 'gross_margin_change', 'KATMR', ${KATMR}, 2026, 2,
+       'Old stored title', '-2596', 'bps', 2.6, '{}', 'f', '${V}', TIMESTAMP '2026-11-01 12:00:00', 'cf', 'gross_margin_change')`,
+  );
+  expect(await migrate(con)).toEqual(MIGRATIONS.filter((m) => m.version > 9).map((m) => m.version));
+  const migrated = (await con.runAndReadAll("SELECT * FROM findings")).getRowObjectsJS();
+  expect(migrated).toHaveLength(1);
+  expect(migrated[0]).toMatchObject({
+    id: "2026-2-KATMR-gross_margin_change",
+    rule: "gross_margin_change",
+    company_code: "KATMR",
+    disclosure_id: BigInt(KATMR),
+    size_value: "-2596",
+    size_unit: "bps",
+    config_version: V,
+  });
+  expect("title" in (migrated[0] ?? {})).toBe(false);
 });
