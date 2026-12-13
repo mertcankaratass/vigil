@@ -122,9 +122,9 @@ describe("sample-findings CLI", () => {
         await db.con.run(
           `INSERT INTO findings (
             id, rule, company_code, disclosure_id, year, quarter,
-            title, size_value, size_unit, rank_score, summary,
+            size_value, size_unit, rank_score, summary,
             formula, config_version, created_at
-          ) VALUES ($1, 'gross_margin_change', $2, $3, 2026, 2, 'Title', '100', 'bps', 1.0, '{}', 'formula', $4, current_timestamp)`,
+          ) VALUES ($1, 'gross_margin_change', $2, $3, 2026, 2, '100', 'bps', 1.0, '{}', 'formula', $4, current_timestamp)`,
           [`finding-${i}`, `COMP${i}`, disclosureId, configVersion],
         );
       }
@@ -293,9 +293,9 @@ describe("sample-findings CLI", () => {
             await db.con.run(
               `INSERT INTO findings (
                 id, rule, company_code, disclosure_id, year, quarter,
-                title, size_value, size_unit, rank_score, summary,
+                size_value, size_unit, rank_score, summary,
                 formula, config_version, created_at
-              ) VALUES ($1, 'gross_margin_change', $2, $3, 2026, 2, 'Title', '100', 'bps', 1.0, '{}', 'formula', $4, current_timestamp)`,
+              ) VALUES ($1, 'gross_margin_change', $2, $3, 2026, 2, '100', 'bps', 1.0, '{}', 'formula', $4, current_timestamp)`,
               [`finding-${i}`, `COMP${i}`, disclosureId, CONFIG_VERSION],
             );
           }
@@ -393,9 +393,9 @@ describe("sample-findings CLI", () => {
             await db.con.run(
               `INSERT INTO findings (
                 id, rule, company_code, disclosure_id, year, quarter,
-                title, size_value, size_unit, rank_score, summary,
+                size_value, size_unit, rank_score, summary,
                 formula, config_version, created_at
-              ) VALUES ($1, $2, 'C', $3, 2026, 2, 'T', '0', 'count', 0, '{}', 'f', $4, current_timestamp)`,
+              ) VALUES ($1, $2, 'C', $3, 2026, 2, '0', 'count', 0, '{}', 'f', $4, current_timestamp)`,
               [`f-${i}`, item.rule, id, CONFIG_VERSION],
             );
           }
@@ -448,9 +448,9 @@ describe("sample-findings CLI", () => {
             await db.con.run(
               `INSERT INTO findings (
                 id, rule, company_code, disclosure_id, year, quarter,
-                title, size_value, size_unit, rank_score, summary,
+                size_value, size_unit, rank_score, summary,
                 formula, config_version, created_at
-              ) VALUES ($1, 'gross_margin_change', 'C', $2, 2026, 2, 'T', '0', 'count', 0, '{}', 'f', $3, current_timestamp)`,
+              ) VALUES ($1, 'gross_margin_change', 'C', $2, 2026, 2, '0', 'count', 0, '{}', 'f', $3, current_timestamp)`,
               [`find-${i}`, id, config],
             );
           }
@@ -544,9 +544,9 @@ describe("sample-findings CLI", () => {
               await db.con.run(
                 `INSERT INTO findings (
                   id, rule, company_code, disclosure_id, year, quarter,
-                  title, size_value, size_unit, rank_score, summary,
+                  size_value, size_unit, rank_score, summary,
                   formula, config_version, created_at
-                ) VALUES ($1, 'gross_margin_change', 'C', $2, 2026, 2, 'T', '0', 'count', 0, '{}', 'f', $3, current_timestamp)`,
+                ) VALUES ($1, 'gross_margin_change', 'C', $2, 2026, 2, '0', 'count', 0, '{}', 'f', $3, current_timestamp)`,
                 [fId, dId, CONFIG_VERSION],
               );
             }

@@ -302,6 +302,44 @@ CREATE TABLE config_versions (
 `;
 
 /**
+ * Migration 10 (#411): drop `findings.title` (the API derives titles from `rule`).
+ * DuckDB refuses `ALTER TABLE ... DROP COLUMN` before a column used by the primary key (`config_version`),
+ * so rebuild the table in place inside the migration transaction.
+ */
+const DROP_FINDING_TITLE_SQL = `
+CREATE TABLE findings_new (
+    id                  VARCHAR NOT NULL,
+    rule                VARCHAR NOT NULL CHECK (rule IN ('gross_margin_change', 'profit_cash_divergence', 'restated_comparatives')),
+    company_code        VARCHAR NOT NULL,
+    disclosure_id       BIGINT NOT NULL,
+    year                INTEGER NOT NULL,
+    quarter             INTEGER NOT NULL,
+    size_value          VARCHAR NOT NULL,
+    size_unit           VARCHAR NOT NULL CHECK (size_unit IN ('bps', 'TRY', 'count')),
+    rank_score          DOUBLE NOT NULL,
+    summary             VARCHAR NOT NULL,
+    formula             VARCHAR NOT NULL,
+    config_version      VARCHAR NOT NULL,
+    created_at          TIMESTAMP NOT NULL,
+    calculation_formula VARCHAR,
+    definition_id       VARCHAR,
+    PRIMARY KEY (rule, disclosure_id, config_version)
+);
+INSERT INTO findings_new (
+    id, rule, company_code, disclosure_id, year, quarter,
+    size_value, size_unit, rank_score, summary, formula,
+    config_version, created_at, calculation_formula, definition_id
+)
+SELECT
+    id, rule, company_code, disclosure_id, year, quarter,
+    size_value, size_unit, rank_score, summary, formula,
+    config_version, created_at, calculation_formula, definition_id
+FROM findings;
+DROP TABLE findings;
+ALTER TABLE findings_new RENAME TO findings;
+`;
+
+/**
  * Ordered schema changes (#182). Append only: never edit or reorder a released step. Each runs once, in its own
  * transaction, and is recorded in `schema_version`. Steps must also be safe on databases created before
  * versioning existed (2026), which have no `schema_version` table; `IF NOT EXISTS` covers that.
@@ -338,6 +376,7 @@ ALTER TABLE companies ADD COLUMN IF NOT EXISTS search_key VARCHAR;
   { version: 7, name: "findings (#185)", sql: FINDINGS_SQL },
   { version: 8, name: "finding_steps and finding_inputs (#186)", sql: FINDING_STEPS_SQL },
   { version: 9, name: "config_versions (#187)", sql: CONFIG_VERSIONS_SQL },
+  { version: 10, name: "drop findings.title (#411)", sql: DROP_FINDING_TITLE_SQL },
 ];
 
 export const SCHEMA_VERSION_SQL = `

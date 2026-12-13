@@ -136,7 +136,6 @@ The output of the rules (S1–S3, `packages/core/src/signals.ts`), named as in `
 | `id` | VARCHAR | API id, e.g. `2026-2-KATMR-gross_margin_change` |
 | `rule` | VARCHAR | `gross_margin_change` (S1), `profit_cash_divergence` (S2), `restated_comparatives` (S3) |
 | `company_code`, `disclosure_id`, `year`, `quarter` | | The report it was found in |
-| `title` | VARCHAR | Neutral Turkish title |
 | `size_value`, `size_unit` | VARCHAR | Size of the change, exact text: S1 in `bps`, S2 in `TRY` (profit minus operating cash flow), S3 as a `count` of restated balance sheet lines |
 | `rank_score` | DOUBLE | What a list sorts by within a rule |
 | `summary` | VARCHAR | JSON of the rule's summary numbers; amounts as text, exact |
@@ -381,6 +380,7 @@ WHERE c.severity = 'blocking' AND c.status = 'fail';
 | 7 | `findings` (#185) |
 | 8 | `finding_steps`, `finding_inputs`, `findings.calculation_formula` and `definition_id` (#186); findings stored before it have no steps until the rules run again |
 | 9 | `config_versions` (#187) |
+| 10 | Drop `findings.title` (#411); the API derives each finding's title from its `rule` |
 
 ## CPI series
 

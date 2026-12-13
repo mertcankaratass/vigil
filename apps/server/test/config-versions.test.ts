@@ -44,7 +44,7 @@ describe("config_versions (#187)", () => {
     expect(await schemaVersion(con)).toBe(8);
 
     const applied = await migrate(con);
-    expect(applied).toEqual([9]);
+    expect(applied).toEqual(MIGRATIONS.filter((m) => m.version > 8).map((m) => m.version));
     expect(await schemaVersion(con)).toBe(CURRENT_VERSION);
 
     const cols = (

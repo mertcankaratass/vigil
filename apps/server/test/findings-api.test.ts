@@ -106,9 +106,9 @@ const IS = "2026-2-TSTIS-restated_comparatives";
 async function insert(api: ApiHarness, r: Row) {
   await rows(
     api.db,
-    `INSERT INTO findings (id, rule, company_code, disclosure_id, year, quarter, title, size_value, size_unit,
+    `INSERT INTO findings (id, rule, company_code, disclosure_id, year, quarter, size_value, size_unit,
        rank_score, summary, formula, config_version, created_at)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, 'f', $12, TIMESTAMP '2026-11-01 12:00:00')`,
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, 'f', $11, TIMESTAMP '2026-11-01 12:00:00')`,
     [
       idOf(r),
       r.rule,
@@ -116,7 +116,6 @@ async function insert(api: ApiHarness, r: Row) {
       r.filing.disclosureId,
       r.filing.year,
       r.filing.quarter,
-      `Başlık ${r.code}`,
       r.size,
       r.unit,
       r.rank,

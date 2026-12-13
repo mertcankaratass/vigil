@@ -33,7 +33,6 @@ export interface FindingRow {
   disclosure_id: number;
   year: number;
   quarter: number;
-  title: string;
   size_value: string;
   size_unit: "bps" | "TRY" | "count";
   rank_score: number;
@@ -64,7 +63,6 @@ export function findingRow(s: SignalObject): FindingRow {
     disclosure_id: s.disclosure_id,
     year,
     quarter,
-    title: s.neutral_title,
     size_value: size.toString(),
     size_unit: r.unit,
     rank_score: s.severity_rank_score,
@@ -140,9 +138,9 @@ export async function writeFindings(
       if (first === undefined) out.added += 1;
       else out.kept += 1;
       await db.con.run(
-        `INSERT INTO findings (id, rule, company_code, disclosure_id, year, quarter, title, size_value, size_unit,
+        `INSERT INTO findings (id, rule, company_code, disclosure_id, year, quarter, size_value, size_unit,
            rank_score, summary, formula, config_version, created_at, calculation_formula, definition_id)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14::TIMESTAMP, $15, $16)`,
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13::TIMESTAMP, $14, $15)`,
         [
           f.id,
           f.rule,
@@ -150,7 +148,6 @@ export async function writeFindings(
           BigInt(f.disclosure_id),
           f.year,
           f.quarter,
-          f.title,
           f.size_value,
           f.size_unit,
           f.rank_score,

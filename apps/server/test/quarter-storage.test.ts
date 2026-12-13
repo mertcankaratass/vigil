@@ -86,11 +86,11 @@ async function seedQuarter(year: number, quarter: number, disclosureId: number, 
   );
   await db.con.run(
     `INSERT INTO findings (
-      id, rule, company_code, disclosure_id, year, quarter, title,
+      id, rule, company_code, disclosure_id, year, quarter,
       size_value, size_unit, rank_score, summary, formula, config_version, created_at
     ) VALUES (
       '${year}-${quarter}-KATMR-gross_margin_change', 'gross_margin_change', 'KATMR', ${disclosureId},
-      ${year}, ${quarter}, 'Başlık', '-1000', 'bps', 1000, '{}', 'a-b', '2026-11-01', now()
+      ${year}, ${quarter}, '-1000', 'bps', 1000, '{}', 'a-b', '2026-11-01', now()
     )`,
   );
   return { objectId, size: bytes.length };
