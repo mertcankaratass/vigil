@@ -7,7 +7,7 @@ import { DuckDBInstance } from "@duckdb/node-api";
 import { detectGrossMarginDeviation, parseCpiCsv, type SignalObject } from "@vigil/core";
 import { CONFIG, katmrFromGolden, MANUFACTURING } from "../../../packages/core/test/helpers.ts";
 import { close, connect, connectReadOnly, loadFiling, rows } from "../src/db.ts";
-import { exportUserData } from "../src/export.ts";
+import { exportUserData, isDuckDbLockError } from "../src/export.ts";
 import { writeFindings } from "../src/findings-store.ts";
 import { refreshMetrics } from "../src/report-metrics.ts";
 
@@ -74,7 +74,15 @@ describe("exportUserData (#192)", () => {
       expect(existsSync(summary.files.findingsCsv)).toBe(true);
       expect(existsSync(summary.files.duckdb)).toBe(true);
 
-      // CSVs have headers and parse cleanly in DuckDB (spreadsheet-compatible RFC 4180 CSV).
+      // CSVs start with a UTF-8 BOM (for Excel Turkish characters) and parse cleanly in DuckDB.
+      for (const csvPath of [summary.files.factsCsv, summary.files.metricsCsv, summary.files.findingsCsv]) {
+        const raw = readFileSync(csvPath);
+        expect(Array.from(raw.subarray(0, 3))).toEqual([0xef, 0xbb, 0xbf]);
+      }
+      const factsText = readFileSync(summary.files.factsCsv, "utf8");
+      expect(factsText.startsWith("\uFEFF")).toBe(true);
+      expect(factsText).toMatch(/[İışŞğĞüÜöÖçÇ]/);
+
       const checkInstance = await DuckDBInstance.create(":memory:");
       const checkCon = await checkInstance.connect();
       try {
@@ -153,6 +161,59 @@ describe("exportUserData (#192)", () => {
         expect(stdout).toContain("findings.csv");
         expect(stdout).toContain("vigil.duckdb");
         expect(existsSync(join(outDir, "vigil.duckdb"))).toBe(true);
+      }),
+    30_000,
+  );
+
+  test(
+    "tells the user to stop Vigil first when another process holds a read-write DuckDB lock",
+    () =>
+      withTempDir(async (dir) => {
+        expect(isDuckDbLockError(new Error('IO Error: Could not set lock on file "/data/vigil.duckdb"'))).toBe(true);
+        expect(isDuckDbLockError(new Error("IO Error: Conflicting lock is held in bun (PID 123)"))).toBe(true);
+        expect(isDuckDbLockError(new Error("Database not found"))).toBe(false);
+
+        const dbPath = join(dir, "vigil.duckdb");
+        const outDir = join(dir, "locked-export");
+        await seedDatabase(dbPath);
+
+        // Hold an open read-write DuckDB connection in a child process (simulating a running Vigil server).
+        const holder = Bun.spawn(
+          [
+            "bun",
+            "-e",
+            `import { DuckDBInstance } from "@duckdb/node-api";
+             const inst = await DuckDBInstance.create(process.env.LOCK_DB);
+             const con = await inst.connect();
+             process.stdout.write("LOCKED\\n");
+             for await (const _ of Bun.stdin.stream()) {}
+             con.closeSync(); inst.closeSync();`,
+          ],
+          {
+            cwd: join(import.meta.dir, ".."),
+            env: { ...process.env, LOCK_DB: dbPath },
+            stdin: "pipe",
+            stdout: "pipe",
+            stderr: "pipe",
+          },
+        );
+        try {
+          const reader = holder.stdout.getReader();
+          const chunk = await reader.read();
+          reader.releaseLock();
+          const text = new TextDecoder().decode(chunk.value);
+          if (!text.includes("LOCKED")) {
+            const errText = await new Response(holder.stderr).text();
+            throw new Error(`Lock holder failed: ${errText}`);
+          }
+
+          await expect(exportUserData(dbPath, outDir)).rejects.toThrow(/Stop Vigil first/i);
+          expect(existsSync(outDir)).toBe(false);
+        } finally {
+          holder.stdin.end();
+          holder.kill();
+          await holder.exited;
+        }
       }),
     30_000,
   );

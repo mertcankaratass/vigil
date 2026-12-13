@@ -6,10 +6,32 @@
  * The source database is opened read-only and never modified. Output is staged in a sibling
  * temporary directory and moved into place only once every file is written.
  */
-import { existsSync, mkdirSync, mkdtempSync, renameSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { DuckDBInstance } from "@duckdb/node-api";
 import { close, connectReadOnly, rows } from "./db.ts";
+
+const UTF8_BOM = Buffer.from([0xef, 0xbb, 0xbf]);
+const LOCK_ERROR_RE =
+  /Could not set lock on file|Conflicting lock is held|File is already open in|being used by another process/i;
+
+/** Detect DuckDB file-lock errors raised when another process (e.g. a running Vigil server) holds the DB. */
+export function isDuckDbLockError(err: unknown): boolean {
+  return err instanceof Error && LOCK_ERROR_RE.test(err.message);
+}
+
+function wrapLockError(err: unknown, sourcePath: string): Error {
+  if (isDuckDbLockError(err)) {
+    return new Error(`Database is locked by another process (${sourcePath}). Stop Vigil first, then run export again.`);
+  }
+  return err instanceof Error ? err : new Error(String(err));
+}
+
+function prependUtf8Bom(filePath: string): void {
+  const bytes = readFileSync(filePath);
+  if (bytes.length >= 3 && bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf) return;
+  writeFileSync(filePath, Buffer.concat([UTF8_BOM, bytes]));
+}
 
 export interface ExportOptions {
   /** Replace an existing output directory. Default false (refuses to overwrite). */
@@ -58,7 +80,13 @@ export async function exportUserData(
   const stagedFindings = join(stagingDir, "findings.csv");
   const stagedDuckdb = join(stagingDir, "vigil.duckdb");
 
-  const db = await connectReadOnly(sourcePath);
+  let db: Awaited<ReturnType<typeof connectReadOnly>>;
+  try {
+    db = await connectReadOnly(sourcePath);
+  } catch (err) {
+    rmSync(stagingDir, { recursive: true, force: true });
+    throw wrapLockError(err, sourcePath);
+  }
   let counts: ExportSummary["counts"];
   try {
     const [factCount] = await rows(db, "SELECT count(*) AS n FROM facts");
@@ -82,10 +110,13 @@ export async function exportUserData(
       `COPY (SELECT * FROM findings ORDER BY rule, disclosure_id, config_version)
        TO ${sqlString(stagedFindings)} (HEADER, DELIMITER ',')`,
     );
+    for (const csvPath of [stagedFacts, stagedMetrics, stagedFindings]) {
+      prependUtf8Bom(csvPath);
+    }
   } catch (err) {
     close(db);
     rmSync(stagingDir, { recursive: true, force: true });
-    throw err;
+    throw wrapLockError(err, sourcePath);
   }
   close(db);
 
@@ -106,7 +137,7 @@ export async function exportUserData(
     copyCon.closeSync();
     copyInstance.closeSync();
     rmSync(stagingDir, { recursive: true, force: true });
-    throw err;
+    throw wrapLockError(err, sourcePath);
   }
   copyCon.closeSync();
   copyInstance.closeSync();

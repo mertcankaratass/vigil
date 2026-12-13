@@ -118,10 +118,18 @@ only the newest disclosure for such an id.
 
 ## Export data
 
-Export `facts`, `metrics` and `findings` as CSV along with a self-contained copy of the DuckDB database for use in spreadsheets or DuckDB:
+Export `facts`, `metrics` and `findings` as UTF-8 (with BOM, for Excel) CSV along with a self-contained copy of the DuckDB database for use in spreadsheets or DuckDB. Stop Vigil first, because DuckDB does not allow a read-only connection while the running server holds the read-write lock:
 
 ```bash
 bun run export --db data/vigil.duckdb --out exports/vigil
+```
+
+With Docker Compose:
+
+```bash
+docker compose stop server
+docker compose run --rm -v ./exports:/exports server bun run export --db /data/vigil.duckdb --out /exports/vigil
+docker compose start server
 ```
 
 The command opens the source database read-only and refuses to overwrite an existing output directory unless `--overwrite` is passed. Exported KAP data stays subject to KAP's terms (see [`docs/legal.md`](docs/legal.md)).
