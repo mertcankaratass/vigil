@@ -144,7 +144,7 @@ describe("exportUserData (#192)", () => {
         const outDir = join(dir, "cli-export");
         await seedDatabase(dbPath);
 
-        const proc = Bun.spawn(["bun", CLI, "--db", dbPath, "--out", outDir], {
+        const proc = Bun.spawn([process.execPath, CLI, "--db", dbPath, "--out", outDir], {
           stdout: "pipe",
           stderr: "pipe",
         });
@@ -165,38 +165,46 @@ describe("exportUserData (#192)", () => {
     30_000,
   );
 
-  test(
+  test("detects DuckDB lock errors across Linux and Windows messages", () => {
+    expect(isDuckDbLockError(new Error('IO Error: Could not set lock on file "/data/vigil.duckdb"'))).toBe(true);
+    expect(isDuckDbLockError(new Error("IO Error: Conflicting lock is held in bun (PID 123)"))).toBe(true);
+    expect(isDuckDbLockError(new Error("IO Error: File is already open in bun.exe (PID 123)"))).toBe(true);
+    expect(isDuckDbLockError(new Error("Database not found"))).toBe(false);
+  });
+
+  // DuckDB on Windows can allow a second process to open a database read-only while another holds it
+  // read-write, so the cross-process lock assertion only holds reliably on Unix (Linux CI / Docker).
+  test.skipIf(process.platform === "win32")(
     "tells the user to stop Vigil first when another process holds a read-write DuckDB lock",
     () =>
       withTempDir(async (dir) => {
-        expect(isDuckDbLockError(new Error('IO Error: Could not set lock on file "/data/vigil.duckdb"'))).toBe(true);
-        expect(isDuckDbLockError(new Error("IO Error: Conflicting lock is held in bun (PID 123)"))).toBe(true);
-        expect(isDuckDbLockError(new Error("Database not found"))).toBe(false);
-
         const dbPath = join(dir, "vigil.duckdb");
         const outDir = join(dir, "locked-export");
+        const holderScript = join(dir, "hold-lock.ts");
         await seedDatabase(dbPath);
 
-        // Hold an open read-write DuckDB connection in a child process (simulating a running Vigil server).
-        const holder = Bun.spawn(
+        writeFileSync(
+          holderScript,
           [
-            "bun",
-            "-e",
-            `import { DuckDBInstance } from "@duckdb/node-api";
-             const inst = await DuckDBInstance.create(process.env.LOCK_DB);
-             const con = await inst.connect();
-             process.stdout.write("LOCKED\\n");
-             for await (const _ of Bun.stdin.stream()) {}
-             con.closeSync(); inst.closeSync();`,
-          ],
-          {
-            cwd: join(import.meta.dir, ".."),
-            env: { ...process.env, LOCK_DB: dbPath },
-            stdin: "pipe",
-            stdout: "pipe",
-            stderr: "pipe",
-          },
+            'import { DuckDBInstance } from "@duckdb/node-api";',
+            "const inst = await DuckDBInstance.create(process.env.LOCK_DB as string);",
+            "const con = await inst.connect();",
+            'process.stdout.write("LOCKED\\n");',
+            "for await (const _ of Bun.stdin.stream()) {}",
+            "con.closeSync();",
+            "inst.closeSync();",
+            "",
+          ].join("\n"),
         );
+
+        // Hold an open read-write DuckDB connection in a child process (simulating a running Vigil server).
+        const holder = Bun.spawn([process.execPath, holderScript], {
+          cwd: join(import.meta.dir, ".."),
+          env: { ...process.env, LOCK_DB: dbPath },
+          stdin: "pipe",
+          stdout: "pipe",
+          stderr: "pipe",
+        });
         try {
           const reader = holder.stdout.getReader();
           const chunk = await reader.read();
