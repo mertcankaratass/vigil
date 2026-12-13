@@ -24,6 +24,7 @@
     "import": "bun apps/server/src/cli/import.ts",
     "process": "bun apps/server/src/cli/process.ts",
     "rebuild": "bun apps/server/src/cli/rebuild.ts",
+    "export": "bun apps/server/src/cli/export.ts",
     "reconcile": "bun apps/server/src/cli/reconcile.ts",
     "archive-check": "bun apps/server/src/cli/archive-check.ts",
     "signals": "bun apps/server/src/cli/signals.ts",

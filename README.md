@@ -116,6 +116,16 @@ seed was used in an earlier round. It refuses to overwrite an existing output di
 more than one disclosure; the manifest and CSVs keep `disclosure_id` because the current finding-detail API returns
 only the newest disclosure for such an id.
 
+## Export data
+
+Export `facts`, `metrics` and `findings` as CSV along with a self-contained copy of the DuckDB database for use in spreadsheets or DuckDB:
+
+```bash
+bun run export --db data/vigil.duckdb --out exports/vigil
+```
+
+The command opens the source database read-only and refuses to overwrite an existing output directory unless `--overwrite` is passed. Exported KAP data stays subject to KAP's terms (see [`docs/legal.md`](docs/legal.md)).
+
 ## Documentation
 
 | Document | Content |
