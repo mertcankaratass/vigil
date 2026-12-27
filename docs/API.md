@@ -7,7 +7,8 @@ Status: **v1 draft for the local release.** Changes to shapes go through a PR th
 ## Conventions
 
 - **Base path** `/v1`. Served on `127.0.0.1` only (decision 0008). Read-only except settings and downloads.
-- **From a browser, through the web app.** The API sends no CORS headers. The web app serves the same paths under its own origin (`http://127.0.0.1:3000/v1/...`) and forwards them to the API, server-sent events included (#435); it refuses writes whose `Origin` is another site (403, `invalid_request`), and answers 503 `not_ready` when the API cannot be reached.
+- **Who may call it** (#527). There is no login, and a page of any site open in the same browser can send requests to a local port. So every route, reads included, answers 403 `forbidden` when the `Host` is not `127.0.0.1`, `localhost` or `server` (the compose service), when `Origin` is another origin, or when `Sec-Fetch-Site` says the request comes from another site. A request body must be `application/json` (400 `invalid_request` with `details.parameter` = `content-type`). Tools that send none of these headers, such as `curl`, work.
+- **From a browser, through the web app.** The API sends no CORS headers. The web app serves the same paths under its own origin (`http://127.0.0.1:3000/v1/...`) and forwards them to the API, server-sent events included (#435); it refuses foreign requests by the same rule, and answers 503 `not_ready` when the API cannot be reached.
 - **JSON**, UTF-8. Field names are `snake_case`.
 - **Amounts are strings.** Every TL amount is an integer string (`"189492068"`), because JavaScript numbers lose precision above 2^53 and amounts are `bigint` in the server. Ratios are decimal strings with fixed digits (`"0.215430"`). Counts and basis points are JSON numbers.
 - **Dates** are ISO 8601: `"2026-06-30"`; times are UTC with `Z`: `"2026-08-17T16:05:18Z"`.
@@ -141,6 +142,7 @@ Every error has the same shape and an HTTP status:
 | Status | `code` |
 |---|---|
 | 400 | `invalid_request` (`details` names the parameter) |
+| 403 | `forbidden` (another site or an unknown host name) |
 | 404 | `not_found` |
 | 409 | `conflict` (e.g. a download already running) |
 | 503 | `not_ready` (start-up, migrations running) |
@@ -166,7 +168,7 @@ Every error has the same shape and an HTTP status:
 | `GET /v1/findings?rule=&template=&quarter=&company=&sort=` | #223 | Findings, without steps |
 | `GET /v1/findings/{id}` | #224 | One finding with steps and sources |
 | `GET /v1/quality?quarter=` | #225 | Quality summary per quarter and the non-passing files |
-| `GET /v1/settings`, `PUT /v1/settings`, `POST /v1/settings/llm/test` | #226, #253 | Settings, including the optional LLM provider (Anthropic, Gemini, OpenAI-compatible, Ollama; #253); the API key is write-only; test connection without returning the key |
+| `GET /v1/settings`, `PUT /v1/settings`, `POST /v1/settings/llm/test` | #226, #253 | Settings, including the optional LLM provider (Anthropic, Gemini, OpenAI-compatible, Ollama; #253); the API key is write-only and stays with the provider and `base_url` it was saved for: a changed one without a new key clears it, and the test never sends it there (#527); test connection without returning the key |
 | `GET /v1/storage`, `DELETE /v1/quarters/{quarter}` | #191, #252 | Disk usage per quarter and free disk space; remove a quarter from Zova and DuckDB (recomputing any remaining reports whose metrics or findings referenced it; returns `409 conflict` while that quarter is `pending` or `running` in downloads) |
 | `POST /v1/rebuild` | #162, #173 | Rebuild derived DuckDB tables in place from the Zova archive |
 | `GET /v1/downloads`, `POST /v1/downloads`, `GET /v1/downloads/events` | #227, #250, #251 | Download state per chosen quarter and free disk space; start a download; progress as server-sent events |

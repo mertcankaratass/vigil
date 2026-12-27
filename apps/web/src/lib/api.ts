@@ -20,6 +20,7 @@ import {
   type FindingDetail,
   type FindingFilters,
   type Health,
+  isForeignRequest,
   type ListParams,
   type ListResponse,
   type LlmSettingsUpdate,
@@ -199,27 +200,19 @@ function proxyError(status: number, code: ErrorCode, message: string): Response 
   return new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json; charset=utf-8" } });
 }
 
-/** True when a browser says the request comes from another site. A request without `Origin` is not a browser's. */
-function crossSite(request: Request): boolean {
-  const origin = request.headers.get("origin");
-  if (origin === null) return false;
-  const host = request.headers.get("x-forwarded-host") ?? request.headers.get("host") ?? new URL(request.url).host;
-  try {
-    return new URL(origin).host !== host;
-  } catch {
-    return true;
-  }
-}
-
 /**
  * Forward a browser's `/v1/...` request to the API at `apiUrl` and stream the answer back (#435), server-sent events
- * included. Writes from another site are refused, so a page elsewhere cannot use the browser to change settings or
- * start downloads. The API being down gives the API's own error shape, `not_ready`.
+ * included. Requests of another site or to another host name are refused (#527), so a page elsewhere cannot use the
+ * browser to change settings or start downloads. The API being down gives the API's own error shape, `not_ready`.
  */
 export async function proxyApiRequest(request: Request, apiUrl: string, send: Fetch): Promise<Response> {
   const method = request.method.toUpperCase();
-  if (method !== "GET" && method !== "HEAD" && crossSite(request)) {
-    return proxyError(403, "invalid_request", "Bu istek başka bir siteden geldiği için reddedildi.");
+  if (isForeignRequest(request.headers, request.url)) {
+    return proxyError(
+      403,
+      "forbidden",
+      "Bu istek başka bir siteden veya bilinmeyen bir adresten geldiği için reddedildi.",
+    );
   }
   const url = new URL(request.url);
   const target = `${apiUrl.replace(/\/+$/, "")}${url.pathname}${url.search}`;

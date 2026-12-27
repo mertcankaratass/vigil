@@ -134,7 +134,18 @@ describe("refusing what should not pass", () => {
       send,
     );
     expect(r.status).toBe(403);
-    expect(((await r.json()) as ErrorResponse).error.code).toBe("invalid_request");
+    expect(((await r.json()) as ErrorResponse).error.code).toBe("forbidden");
+    expect(sent).toEqual([]);
+  });
+
+  test("a name of another site pointed at this computer is refused, whatever else the request says (#527)", async () => {
+    const { sent, send } = upstream();
+    const host = "evil.example:3000";
+    const from = (headers: Record<string, string>) => proxyApiRequest(browser("/v1/settings", { headers }), API, send);
+    expect((await from({ host })).status).toBe(403);
+    expect((await from({ host, origin: `http://${host}`, "sec-fetch-site": "same-origin" })).status).toBe(403);
+    // A page can set this header itself, so it does not count.
+    expect((await from({ host, "x-forwarded-host": "127.0.0.1:3000" })).status).toBe(403);
     expect(sent).toEqual([]);
   });
 

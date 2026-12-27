@@ -92,7 +92,14 @@ test("amounts keep precision above 2^53", () => {
 });
 
 test("every error code has an HTTP status", () => {
-  expect(ERROR_STATUS).toEqual({ invalid_request: 400, not_found: 404, conflict: 409, not_ready: 503, internal: 500 });
+  expect(ERROR_STATUS).toEqual({
+    invalid_request: 400,
+    forbidden: 403,
+    not_found: 404,
+    conflict: 409,
+    not_ready: 503,
+    internal: 500,
+  });
 });
 
 // Type-level checks: these lines fail `tsc` if the types drift from the contract.

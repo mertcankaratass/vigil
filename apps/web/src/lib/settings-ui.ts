@@ -109,7 +109,7 @@ export interface LlmFormState {
 /**
  * Build the `SettingsUpdate["llm"]` payload from the form state.
  * - `none` → `null` (turns LLM off and deletes any saved key).
- * - Leaving `apiKey` blank keeps an existing saved key for the same provider (`api_key` omitted).
+ * - Leaving `apiKey` blank keeps an existing saved key for the same provider and address (`api_key` omitted).
  * - Setting `clearApiKey` sends `api_key: null`.
  * - `ollama` never sends an API key.
  */
@@ -140,6 +140,16 @@ export function buildLlmUpdatePayload(form: LlmFormState): LlmSettingsUpdate | n
   }
 
   return payload;
+}
+
+/** Whether the saved key still counts for what the form shows: the server drops it for another provider or address. */
+export function keepsSavedKey(
+  saved: { provider: string; base_url: string | null; api_key_set: boolean } | null | undefined,
+  form: LlmFormState,
+): boolean {
+  if (!saved?.api_key_set || form.clearApiKey) return false;
+  const next = buildLlmUpdatePayload(form);
+  return next !== null && next.provider === saved.provider && (next.base_url ?? null) === saved.base_url;
 }
 
 const GB = 1_000_000_000;

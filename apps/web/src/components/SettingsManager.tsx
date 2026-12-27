@@ -16,6 +16,7 @@ import {
   defaultModelForProvider,
   formatQuarter,
   formatStorageBytes,
+  keepsSavedKey,
   LLM_PROVIDER_OPTIONS,
   OLLAMA_DEFAULT_URL,
   type ProviderChoice,
@@ -71,7 +72,9 @@ export function SettingsManager({ initialSettings, initialStorage }: SettingsMan
   const [rebuildError, setRebuildError] = useState<string | null>(null);
 
   const selectedMeta = providerMeta(provider);
-  const savedKeyForProvider = Boolean(settings?.llm?.api_key_set && settings.llm.provider === provider && !clearApiKey);
+  const savedKeyDropped =
+    settings?.llm?.api_key_set === true && settings.llm.provider === provider && !clearApiKey && apiKey === "";
+  const savedKeyForProvider = keepsSavedKey(settings?.llm, { provider, model, baseUrl, apiKey, clearApiKey });
 
   const handleProviderChange = (next: ProviderChoice) => {
     setProvider(next);
@@ -400,6 +403,11 @@ export function SettingsManager({ initialSettings, initialStorage }: SettingsMan
                       <span className="muted field-help">Kayıtlı anahtar mevcut (güvenlik nedeniyle gösterilmez).</span>
                       <Button onClick={() => setClearApiKey(true)}>Kayıtlı anahtarı sil</Button>
                     </div>
+                  )}
+                  {savedKeyDropped && !savedKeyForProvider && (
+                    <p className="muted field-help">
+                      Adres değiştiği için kayıtlı anahtar kullanılmaz; bu adresin anahtarını girin.
+                    </p>
                   )}
                   {clearApiKey && <p className="muted field-help">Kaydettiğinizde mevcut anahtar kaldırılacak.</p>}
                 </div>

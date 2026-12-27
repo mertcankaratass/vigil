@@ -6,7 +6,7 @@
     "@duckdb/node-api": "1.4.1-r.4",
     "@vigil/api-types": "workspace:*",
     "@vigil/core": "workspace:*",
-    "hono": "4.13.10",
+    "hono": "4.13.28",
     "zova-js": "1.3.0"
   }
 }

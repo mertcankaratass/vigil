@@ -233,14 +233,17 @@ app.put("/settings", async (context) => {
     if (llm.base_url != null && typeof llm.base_url !== "string") return invalid("llm.base_url");
     if (llm.api_key != null && typeof llm.api_key !== "string") return invalid("llm.api_key");
     const previous = settings.llm?.provider === llm.provider ? settings.llm : null;
-    const baseUrl = llm.base_url === undefined ? previous?.base_url : llm.base_url;
+    const baseUrl = llm.base_url;
     if (llm.provider === "openai_compatible" && !baseUrl) return invalid("llm.base_url");
     nextLlm = {
       provider: llm.provider,
       model: llm.model,
       base_url: baseUrl ?? (llm.provider === "ollama" ? "http://127.0.0.1:11434" : null),
-      api_key_set: llm.api_key === undefined ? (previous?.api_key_set ?? false) : Boolean(llm.api_key),
+      api_key_set: Boolean(llm.api_key),
     };
+    // As the server does (#527): the saved key stays only with the provider and address it was given for.
+    if (llm.api_key === undefined && previous?.base_url === nextLlm.base_url)
+      nextLlm.api_key_set = previous.api_key_set;
   }
   state.settings = { ...settings, quarters: update.quarters ?? settings.quarters, llm: nextLlm };
   return context.json(state.settings);

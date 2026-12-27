@@ -80,7 +80,7 @@ export function openApiDocument(routes: readonly RouteEntry[]) {
               type: "object",
               required: ["code", "message", "details"],
               properties: {
-                code: { enum: ["invalid_request", "not_found", "conflict", "not_ready", "internal"] },
+                code: { enum: ["invalid_request", "forbidden", "not_found", "conflict", "not_ready", "internal"] },
                 message: { type: "string" },
                 details: { type: "object" },
               },

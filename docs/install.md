@@ -77,7 +77,7 @@ Vigil iki bileşenden (sunucu ve web arayüzü) oluşur ve tek adımda çalışm
    ```
 3. Servisler hazır olduğunda tarayıcınızda otomatik olarak `http://127.0.0.1:3000` açılır.
 
-> **Güvenlik notu:** Web arayüzü (`127.0.0.1:3000`) ve API (`127.0.0.1:8787`) yalnızca kendi bilgisayarınızdan erişilebilir; yerel ağa veya internete açılmaz.
+> **Güvenlik notu:** Web arayüzü ve API (`127.0.0.1:3000` ve altındaki `/v1`) yalnızca kendi bilgisayarınızdan erişilebilir; yerel ağa veya internete açılmaz. Tarayıcınızda açık başka bir site de bu adrese istek gönderemez.
 
 ---
 
@@ -148,7 +148,7 @@ Ardından Vigil klasörünü silebilirsiniz.
 ### Sorun Giderme
 
 - **Docker çalışmıyor hatası:** Windows veya macOS'ta Docker Desktop uygulamasının açık olduğundan, Linux'ta `sudo systemctl status docker` servisinin çalıştığından emin olun.
-- **3000 veya 8787 portu kullanımda:** Bilgisayarınızda başka bir uygulama bu portları kullanıyorsa kapatın veya `docker-compose.yml` içindeki sol taraftaki yerel portu (`127.0.0.1:<yeni-port>:3000`) değiştirin.
+- **3000 portu kullanımda:** Bilgisayarınızda başka bir uygulama bu portu kullanıyorsa kapatın veya `docker-compose.yml` içindeki sol taraftaki yerel portu (`127.0.0.1:<yeni-port>:3000`) değiştirin.
 - **Hata günlüğünü inceleme:** Sorunu görmek için Vigil klasöründe `docker compose logs -f` komutunu çalıştırabilirsiniz.
 
 ---
@@ -222,7 +222,7 @@ Vigil runs two containers (server and web app) managed by **Docker**.
    ```
 3. Once both services are ready, your browser opens `http://127.0.0.1:3000` automatically.
 
-> **Local-only access:** Both the web UI (`127.0.0.1:3000`) and the API (`127.0.0.1:8787`) bind to localhost only and cannot be reached from other machines.
+> **Local-only access:** The web UI and the API (`127.0.0.1:3000`, and `/v1` under it) bind to localhost only and cannot be reached from other machines. Other sites open in your browser cannot send requests to them either.
 
 ---
 
@@ -291,5 +291,5 @@ Then delete the Vigil folder from your computer.
 ### Troubleshooting
 
 - **Docker daemon is not running:** Open Docker Desktop (Windows/macOS) or run `sudo systemctl start docker` (Linux).
-- **Port 3000 or 8787 already in use:** Stop the conflicting local process, or change the host port on the left side of `docker-compose.yml` (keeping `127.0.0.1:`).
+- **Port 3000 already in use:** Stop the conflicting local process, or change the host port on the left side of `docker-compose.yml` (keeping `127.0.0.1:`).
 - **Inspecting logs:** Run `docker compose logs -f` in the Vigil folder to view live server and web logs.

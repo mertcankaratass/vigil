@@ -20,7 +20,23 @@ import { invalidRequest, parseJsonBody } from "./validation.ts";
 
 const ALLOWED_UPDATE_KEYS: ReadonlySet<string> = new Set(["quarters", "llm"]);
 
-/** Merge a `PUT /v1/settings` update into the stored settings, preserving an existing API key when omitted. */
+/**
+ * Whether an update still means the provider and address the saved key was given for. Only then may the key be kept:
+ * otherwise it would be sent to an address it was not saved for (#527).
+ */
+function sameRecipient(existing: StoredSettings, updateLlm: Record<string, unknown>): boolean {
+  try {
+    const next = validateSettings({ ...existing, llm: { ...updateLlm, api_key: null } }).llm;
+    return next?.provider === existing.llm?.provider && next?.base_url === existing.llm?.base_url;
+  } catch {
+    return false; // an invalid update is refused by the caller
+  }
+}
+
+/**
+ * Merge a `PUT /v1/settings` update into the stored settings. An omitted API key keeps the saved one, but only for the
+ * same provider and address.
+ */
 function mergeSettingsUpdate(existing: StoredSettings, body: Record<string, unknown>): Record<string, unknown> {
   for (const key of Object.keys(body)) {
     if (!ALLOWED_UPDATE_KEYS.has(key)) {
@@ -41,9 +57,7 @@ function mergeSettingsUpdate(existing: StoredSettings, body: Record<string, unkn
         invalidRequest("llm.api_key", "api_key metin veya null olmalı.");
       }
       const keepExistingKey =
-        !hasApiKey && existing.llm !== null && existing.llm.provider === updateLlm.provider
-          ? existing.llm.api_key
-          : null;
+        !hasApiKey && existing.llm !== null && sameRecipient(existing, updateLlm) ? existing.llm.api_key : null;
       llm = {
         ...updateLlm,
         api_key: hasApiKey ? updateLlm.api_key : keepExistingKey,

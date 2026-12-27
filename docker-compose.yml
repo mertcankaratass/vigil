@@ -1,5 +1,6 @@
 # Vigil - local Docker release (decision 0008, docs/ARCHITECTURE.md)
-# Reached only from localhost: ports are strictly bound to 127.0.0.1.
+# Reached only from localhost: the web app's port is strictly bound to 127.0.0.1. The server's port is not published
+# (#527): the web app reaches it on the compose network and serves the API at http://127.0.0.1:3000/v1.
 
 name: vigil
 
@@ -11,8 +12,8 @@ services:
       dockerfile: apps/server/Dockerfile
     restart: unless-stopped
     stop_grace_period: 40s
-    ports:
-      - "127.0.0.1:8787:8787"
+    expose:
+      - "8787"
     environment:
       - VIGIL_DATA_DIR=/data
       - NODE_ENV=production

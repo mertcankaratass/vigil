@@ -4,21 +4,21 @@
  * listener.
  */
 import type { ErrorCode, ErrorResponse } from "@vigil/api-types";
-import { ERROR_STATUS } from "@vigil/api-types";
-import { Hono } from "hono";
+import { ERROR_STATUS, isForeignRequest } from "@vigil/api-types";
+import { Hono, type MiddlewareHandler } from "hono";
 import type { ContentfulStatusCode } from "hono/utils/http-status";
 import { openApiDocument } from "./openapi.ts";
 
 /** The interface the API listens on. The local release is not reachable from outside (decision 0008). */
 export const HOST = "127.0.0.1";
 export const DEFAULT_PORT = 8787;
-/** Every interface of the container; only for the Docker image, whose port compose binds to 127.0.0.1 on the host. */
+/** Every interface of the container; only for the Docker image, whose port compose does not publish (#527). */
 export const CONTAINER_HOST = "0.0.0.0";
 
 /**
  * The interface to listen on: `127.0.0.1` unless `VIGIL_HOST` is `0.0.0.0`. The Docker image (#260) sets that, because
- * a server on the container's 127.0.0.1 cannot be reached through a published port; `docker-compose.yml` (#262)
- * publishes it as `127.0.0.1:8787:8787`, so the host still keeps it to itself. No other value is accepted.
+ * the web container could not reach a server on the container's 127.0.0.1; `docker-compose.yml` does not publish the
+ * port (#527), so only the containers of the compose network see it. No other value is accepted.
  */
 export function listenHost(env: Record<string, string | undefined> = process.env): string {
   const host = env.VIGIL_HOST;
@@ -43,6 +43,25 @@ export function errorBody(code: ErrorCode, message: string, details: Record<stri
   return { error: { code, message, details } };
 }
 
+/**
+ * In front of every route (#527). The API has no login: a page open in the same browser can send requests to a local
+ * port too, so requests of another site or to another host name are refused, and a body must say it is JSON, which a
+ * page cannot send across sites without asking first.
+ */
+const refuseForeign: MiddlewareHandler = async (c, next) => {
+  if (isForeignRequest(c.req.raw.headers, c.req.url)) {
+    throw new ApiError("forbidden", "Bu istek başka bir siteden veya bilinmeyen bir adresten geldiği için reddedildi.");
+  }
+  if (c.req.method !== "GET" && c.req.method !== "HEAD") {
+    const type = c.req.header("content-type");
+    const hasBody = Number(c.req.header("content-length") ?? 0) > 0 || c.req.header("transfer-encoding") !== undefined;
+    if ((type !== undefined || hasBody) && type?.split(";")[0]?.trim().toLowerCase() !== "application/json") {
+      throw new ApiError("invalid_request", "İstek gövdesi application/json olmalı.", { parameter: "content-type" });
+    }
+  }
+  await next();
+};
+
 export type Routes = (v1: Hono) => void;
 
 export interface AppOptions {
@@ -64,6 +83,7 @@ export interface AppOptions {
 export function createApp(options: AppOptions = {}): Hono {
   const app = new Hono();
   const v1 = new Hono();
+  app.use("*", refuseForeign);
   // Register first and finish the response so external routes cannot shadow these endpoints.
   v1.get("/health", (c) => c.json({ status: "ok" }, 200));
   v1.get("/ready", (c) => {

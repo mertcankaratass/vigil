@@ -1,6 +1,7 @@
 /**
  * docker-compose.yml: localhost ports, one data volume (#262, decision 0008).
- * Checks that the local release exposes ports on 127.0.0.1 only and never on 0.0.0.0 or IPv6.
+ * Checks that the local release publishes the web app on 127.0.0.1 only, never on 0.0.0.0 or IPv6, and the server's
+ * port not at all (#527).
  */
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
@@ -18,11 +19,12 @@ describe("docker-compose.yml", () => {
   });
 
   test("ports are strictly bound to 127.0.0.1 and not accessible from outside", () => {
-    // Review requirement (#262): "Map ports as 127.0.0.1:8787:8787 (never 8787:8787), and add a check that the app is not reachable on IPv6 or external addresses."
-    expect(content).toContain('"127.0.0.1:8787:8787"');
+    // Review requirement (#262): ports only on 127.0.0.1, not reachable on IPv6 or external addresses.
     expect(content).toContain('"127.0.0.1:3000:3000"');
-    expect(content).not.toMatch(/-\s*["']?(?:0\.0\.0\.0|\[::\])?:?8787:8787["']?/);
-    expect(content).not.toMatch(/-\s*["']?8787:8787["']?/);
+    // Every published port of the file: the web app's, and not the server's.
+    expect(content.match(/-\s*["']?[\d.:[\]]*:\d+["']?\s*$/gm)?.map((m) => m.trim())).toEqual([
+      '- "127.0.0.1:3000:3000"',
+    ]);
     expect(content).not.toMatch(/-\s*["']?3000:3000["']?/);
   });
 

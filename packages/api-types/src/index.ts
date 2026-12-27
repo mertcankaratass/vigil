@@ -115,7 +115,7 @@ export interface ListParams {
 /** `latest` (default), `first`, or `report:{document_id}`. */
 export type VersionSelector = "latest" | "first" | `report:${string}`;
 
-export type ErrorCode = "invalid_request" | "not_found" | "conflict" | "not_ready" | "internal";
+export type ErrorCode = "invalid_request" | "forbidden" | "not_found" | "conflict" | "not_ready" | "internal";
 
 export interface ErrorResponse {
   error: { code: ErrorCode; message: string; details: Record<string, unknown> };
@@ -123,11 +123,43 @@ export interface ErrorResponse {
 
 export const ERROR_STATUS: Readonly<Record<ErrorCode, number>> = {
   invalid_request: 400,
+  forbidden: 403,
   not_found: 404,
   conflict: 409,
   not_ready: 503,
   internal: 500,
 };
+
+/**
+ * The host names Vigil answers to (#527): this computer, and the server's name on the compose network. A web page can
+ * point a name of its own at 127.0.0.1 and so reach a local port as if it were its own site; its name gives it away.
+ */
+export const LOCAL_HOST_NAMES: readonly string[] = ["127.0.0.1", "localhost", "server"];
+
+/** Whether a request was made to one of `LOCAL_HOST_NAMES`; the port does not matter. */
+export function isLocalHost(headers: Headers, url: string): boolean {
+  const host = headers.get("host") ?? new URL(url).host;
+  return LOCAL_HOST_NAMES.includes(host.replace(/:\d+$/, "").toLowerCase());
+}
+
+/**
+ * Whether a request comes from another web site or was made to another host name, from headers the browser sets and a
+ * page cannot change. Requests without them (curl, scripts, the web app's own server) are not a browser's. Used by the
+ * API and by the web app's proxy.
+ */
+export function isForeignRequest(headers: Headers, url: string): boolean {
+  if (!isLocalHost(headers, url)) return true;
+  const host = headers.get("host") ?? new URL(url).host;
+  const site = headers.get("sec-fetch-site");
+  if (site !== null && site !== "same-origin" && site !== "none") return true;
+  const origin = headers.get("origin");
+  if (origin === null) return false;
+  try {
+    return new URL(origin).host !== host.toLowerCase();
+  } catch {
+    return true; // "null": a sandboxed frame or a local file
+  }
+}
 
 // ---- Resources -----------------------------------------------------------------------------------------------
 
