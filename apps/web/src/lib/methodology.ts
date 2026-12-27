@@ -55,7 +55,7 @@ export const FINDING_DEFINITIONS: readonly FindingDefinition[] = [
     measures:
       "Genel şablondaki şirketlerin 3 aylık ticari brüt marjındaki yıllık (geçen yılın aynı çeyreğine göre) değişimi ölçer.",
     formula:
-      "Brüt marj = brüt kâr / hasılat (3 aylık). Yıl sonu raporunda 4. çeyrek = 12 aylık − 9 aylık × TÜFE katsayısı. Tetikleme: |Δmarj| ≥ X ve (|Δmarj| × hasılat) / toplam varlık ≥ Z.",
+      "Brüt marj = brüt kâr / hasılat (3 aylık). 1. çeyrekte yılbaşından itibaren tutarlar çeyreğin kendisidir. Yıl sonu raporunda 4. çeyrek = 12 aylık − 9 aylık × TÜFE katsayısı. Tetikleme: |Δmarj| ≥ X ve (|Δmarj| × hasılat) / toplam varlık ≥ Z.",
     thresholds:
       "Varsayılan yapılandırma: X = 1.000 baz puan (10 yüzde puan), Z = %1 (toplam varlık paydası), asgari 3 aylık hasılat = 100 mn TL. Kota yoktur.",
     decisions: ["0015", "0017"],

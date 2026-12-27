@@ -52,3 +52,7 @@
 # apps/server/test/old-template-metrics.test.ts (#522)
 2023_4/ASELS_1262825_2023_4.xls
 2024_1/FROTO_1289787_2024_1.xls
+
+# packages/core/test/s1-first-quarter.test.ts (#524)
+2026_1/ALKIM_1605187_2026_1.xls
+2026_1/KATMR_1605154_2026_1.xls

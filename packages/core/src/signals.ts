@@ -81,9 +81,10 @@ export interface SignalObject {
 /**
  * Raise it when a change to the rules' code can change a finding while the configuration stays the same. The server
  * then computes the stored findings again at its next start (#403). 2: no CPI for companies that do not restate (#514).
- * 3: S1 for year-end reports (#507).
+ * 3: S1 for year-end reports (#507). 4: rows of older templates matched by label (#522). 5: S1 for first-quarter
+ * reports (#524).
  */
-export const FINDING_RULES_VERSION = 4;
+export const FINDING_RULES_VERSION = 5;
 
 /** A rule's definition: its methodology page and the configuration version it ran under (#69). */
 function definition(id: string, config: VigilConfig): Calculation["definition"] {
@@ -164,19 +165,33 @@ interface QuarterPair {
 
 const MARGIN_ITEMS = ["gross_profit_commercial", "revenue", "cost_of_sales"] as const;
 
-/** The report's own 3-month columns: this quarter, and the same quarter a year earlier as restated. */
+/**
+ * The report's own 3-month columns: this quarter, and the same quarter a year earlier as restated. They are columns 6
+ * and 7; a first-quarter report has only 4 and 5, whose year to date is itself three months long (#524).
+ */
 function reportedQuarters(filing: ParsedFiling, rows: RowResolution, role: string): QuarterPair | null {
-  const cells = MARGIN_ITEMS.map((item) => [
-    canonicalFact(filing, rows, item, OPENING, [role]),
-    canonicalFact(filing, rows, item, "col-order-class-7", [role]),
-  ]);
+  return (
+    quartersIn(filing, rows, role, [OPENING, "col-order-class-7"]) ??
+    quartersIn(filing, rows, role, [CURRENT, COMPARATIVE])
+  );
+}
+
+/** The quarter pair of two columns; null when a cell is missing or a column does not cover three months. */
+function quartersIn(
+  filing: ParsedFiling,
+  rows: RowResolution,
+  role: string,
+  columns: readonly [now: string, prior: string],
+): QuarterPair | null {
+  const cells = MARGIN_ITEMS.map((item) => columns.map((column) => canonicalFact(filing, rows, item, column, [role])));
   const [gp, rev, cost] = cells as [ParsedFinancialFact, ParsedFinancialFact][];
-  if (cells.flat().some((c) => c === undefined) || !gp || !rev || !cost) return null;
+  if (cells.flat().some((c) => c?.period_type !== "Q_STANDALONE") || !gp || !rev || !cost) return null;
   const pair = ([a, b]: [ParsedFinancialFact, ParsedFinancialFact]): [bigint, bigint] => [
     a.normalized_value_tl,
     b.normalized_value_tl,
   ];
   const { year } = filing;
+  const [now, prior] = columns.map((c) => c.replace("col-order-class-", "col-"));
   const value = (id: string, label: string, f: ParsedFinancialFact) => ({ id, label, value: readValue(filing, f) });
   return {
     revenue: pair(rev),
@@ -194,7 +209,7 @@ function reportedQuarters(filing: ParsedFiling, rows: RowResolution, role: strin
       evidence("commercial_gross_profit_prior_year_q_restated", gp[1]),
       evidence("revenue_prior_year_q_restated", rev[1]),
     ],
-    formula: "commercial_gross_profit (row-5) / revenue (row-3) [col-6 vs col-7]",
+    formula: `commercial_gross_profit (row-5) / revenue (row-3) [${now} vs ${prior}]`,
   };
 }
 
@@ -285,7 +300,7 @@ function derivedQuarters(
 
 /**
  * S1: 3-month commercial gross margin (gross_profit_commercial / revenue; rows 5 and 3 in 2026/2) against the same
- * quarter of the prior year, restated: the report's own 3-month columns, or for a year-end report the derived fourth
+ * quarter of the prior year, restated: the report's own 3-month columns (in the first quarter, its year to date), or for a year-end report the derived fourth
  * quarter (`derivedQuarters`, which needs `context`). Two conditions, both needed (decision 0015): the margin moved by
  * at least X basis points, and the move times this quarter's revenue is at least Z of total assets at the period end.
  * X, Z, the denominator and the revenue floor come from the configuration (#69). The rank score only orders findings;
