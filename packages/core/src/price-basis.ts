@@ -42,27 +42,34 @@ export function restatesForInflation(later: readonly BalanceAt[], earlier: reado
 }
 
 /**
- * Whether two reports present the previous year end the same way: total assets at a common date are the earlier amount
- * times `factor` (null: as filed), within rounding. When they are not, the company restated that year between the two
- * reports, and figures of the year from one report cannot be subtracted from the other's (#507). True when the reports
- * have no such amount in common, as nothing then speaks against it.
+ * Whether two reports present the previous year end the same way: total assets and total equity at a common date are the
+ * earlier amounts times `factor` (null: as filed), within rounding. When they are not, the company restated that year
+ * between the two reports, and figures of the year from one report cannot be subtracted from the other's (#507, #529).
+ * True when the reports have no such amount in common, as nothing then speaks against it.
+ *
+ * Equity catches a corrected result that leaves total assets alone (ZGYO, SELVA). The year's profit within equity is no
+ * use: companies move it to and from retained earnings while equity stays the same (KATMR, 23%). Two balances cannot
+ * show a reclassification between lines of the income or cash flow statement.
  */
 export function samePresentation(
   later: readonly BalanceAt[],
   earlier: readonly BalanceAt[],
   factor: Fraction | null,
 ): boolean {
-  for (const l of later) {
-    if (l.item !== "total_assets" || l.date === null) continue;
+  return later.every((l) => {
+    if ((l.item !== "total_assets" && l.item !== "total_equity") || l.date === null) return true;
     const e = earlier.find((x) => x.item === l.item && x.date === l.date);
-    if (e === undefined) continue;
+    if (e === undefined) return true;
     const expected = factor === null ? e.value : applyFactor(e.value, factor);
     const unit = l.unit > e.unit ? l.unit : e.unit;
     const gap = Math.abs(Number(l.value - expected));
     return gap <= 2 * Number(unit) + 0.0001 * Math.abs(Number(expected));
-  }
-  return true;
+  });
 }
+
+/** Why a twelve-month value is not computable when `samePresentation` is false (#529). */
+export const RESTATED_YEAR_END =
+  "Son 12 ay hesaplanamaz: şirket geçen yıl sonunun rakamlarını bu raporda değiştirmiş; iki raporun rakamları birbirinden çıkarılamaz.";
 
 /** The balances of a filing that `restatesForInflation` compares, at every date the filing shows. */
 export function balancesOf(filing: ParsedFiling): BalanceAt[] {

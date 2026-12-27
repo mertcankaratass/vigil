@@ -254,7 +254,7 @@ describe("the metrics of a report", () => {
       ["2026-04-01", "2026-06-30"],
     ]);
     expect(by("gross_margin_change", "three_month")[0]?.unit).toBe("bps");
-    expect(all.map((m) => m.definition_version)).toEqual(all.map(() => "2026-12-27"));
+    expect(all.map((m) => m.definition_version)).toEqual(all.map(() => "2026-12-27.2"));
   });
 
   test("every input names the cell it was read from", async () => {

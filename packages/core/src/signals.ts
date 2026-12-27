@@ -14,7 +14,7 @@ import { type CpiSeries, cpiFactor, monthEnding } from "./cpi.ts";
 import { previousDay } from "./dates.ts";
 import { accrualRatio } from "./metrics.ts";
 import type { ParsedFiling, ParsedFinancialFact } from "./parser.ts";
-import { balancesOf, restatesForInflation, samePresentation } from "./price-basis.ts";
+import { balancesOf, RESTATED_YEAR_END, restatesForInflation, samePresentation } from "./price-basis.ts";
 import { type Calculation, readValue } from "./provenance.ts";
 import { restatedLines, restatementCpi } from "./restatement.ts";
 import { collect, notComputable, notReported, ok, type Result } from "./result.ts";
@@ -82,9 +82,9 @@ export interface SignalObject {
  * Raise it when a change to the rules' code can change a finding while the configuration stays the same. The server
  * then computes the stored findings again at its next start (#403). 2: no CPI for companies that do not restate (#514).
  * 3: S1 for year-end reports (#507). 4: rows of older templates matched by label (#522). 5: S1 for first-quarter
- * reports (#524).
+ * reports (#524). 6: no S2 when last year's figures were changed between the two reports (#529).
  */
-export const FINDING_RULES_VERSION = 5;
+export const FINDING_RULES_VERSION = 6;
 
 /** A rule's definition: its methodology page and the configuration version it ran under (#69). */
 function definition(id: string, config: VigilConfig): Calculation["definition"] {
@@ -503,6 +503,14 @@ export function ttmAccrualRatio(filing: ParsedFiling, context: FindingContext): 
   }
   const period = { start, end };
   const cpi = cpiBetween(filing, context.priorYearEnd, context.cpi);
+  if (!isFullYear(start, end) && prior !== null && prior.period_end !== null) {
+    const f = cpi === null ? null : cpiFactor(cpi, end, prior.period_end);
+    // Without a CPI month the twelve months are not computable either, and `ttmFlow` names the month.
+    const factor = f === null ? null : f.status === "ok" ? f.factor : undefined;
+    if (factor !== undefined && !samePresentation(balancesOf(filing), balancesOf(prior), factor)) {
+      return notComputable("period_mismatch", RESTATED_YEAR_END, ["net_profit:prior_full_year"]);
+    }
+  }
   const netProfit = ttmLine("net_profit", profit, period, cpi);
   const operatingCashFlow = ttmLine("operating_cash_flow", flow("operating_cash_flow", CASH_FLOW_ROLES), period, cpi);
   const totalAssets = canonicalFact(filing, rows, "total_assets", CURRENT);

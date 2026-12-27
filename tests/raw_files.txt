@@ -59,3 +59,10 @@
 
 # packages/core/test/checks.test.ts (#523); 2024/1 uses the FROTO report above
 2023_4/KATMR_1288602_2023_4.xls
+
+# apps/server/test/restated-year-end.test.ts (#529)
+2025_4/BRKO_1556789_2025_4.xls
+2025_4/KATMR_1557851_2025_4.xls
+2026_2/BRKO_1668354_2026_2.xls
+2025_4/SELVA_1563181_2025_4.xls
+2026_1/SELVA_1603739_2026_1.xls

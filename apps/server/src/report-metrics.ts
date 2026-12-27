@@ -56,6 +56,7 @@ import {
   ok,
   pyRound,
   quickRatio,
+  RESTATED_YEAR_END,
   type Result,
   resolveRows,
   restatesForInflation,
@@ -757,7 +758,16 @@ export function computeReportMetrics(report: ReportCells, context: MetricContext
       priorFullYearEnd: priorEnd,
       cpi: priceCpi,
     });
-    const ttmValue: Result<bigint> = ttm.status === "ok" ? ok(ttm.value.value) : ttm;
+    const restated =
+      ttm.status === "ok" &&
+      !ttm.value.from_full_year_report &&
+      prior !== null &&
+      !samePresentation(balances(report), balances(prior), ttm.value.cpi_factor);
+    const ttmValue: Result<bigint> = restated
+      ? notComputable("period_mismatch", RESTATED_YEAR_END, ["ebitda_a:prior_full_year"])
+      : ttm.status === "ok"
+        ? ok(ttm.value.value)
+        : ttm;
     const source =
       prior === null ? "no previous year-end report" : `previous year end: disclosure ${prior.disclosure_id}`;
     add(

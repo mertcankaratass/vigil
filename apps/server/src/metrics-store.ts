@@ -16,7 +16,7 @@ export type PeriodType = "point_in_time" | "cumulative" | "three_month" | "ttm";
  * The version of the metric definitions in this release, as in the API's `definition.version`. Raise it with every
  * change to what a metric computes: the server computes values stored under another version again at its next start.
  */
-export const METRIC_DEFINITIONS_VERSION = "2026-12-27";
+export const METRIC_DEFINITIONS_VERSION = "2026-12-27.2";
 
 /** Where an input was read: one cell of a report. */
 export interface FactRef {
