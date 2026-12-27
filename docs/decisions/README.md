@@ -23,6 +23,7 @@ Every methodology or project choice that changes results or how people work is r
 | [0017](0017-company-type-from-kap-sectors.md) | Company type from KAP sectors instead of a ticker list | accepted |
 | [0018](0018-profit-cash-divergence-trigger.md) | Profit–cash divergence (S2): TTM accrual ratio ≥ 7.5% of average total assets | accepted |
 | [0019](0019-labeling-protocol.md) | Labeling protocol: two blind labelers, third-person adjudication | accepted |
+| [0020](0020-empty-expense-rows.md) | EBITDA A: an empty expense row is 0 when the operating profit adds up without it | accepted |
 
 ## Open decisions
 

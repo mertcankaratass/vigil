@@ -54,6 +54,7 @@ import {
   notComputable,
   notReported,
   ok,
+  operatingProfitAddsUp,
   pyRound,
   quickRatio,
   RESTATED_YEAR_END,
@@ -87,6 +88,8 @@ interface Cell {
   period_start: string | null;
   period_end: string | null;
   period_type: string;
+  /** An expense row the company left empty, counted as 0 because the operating profit adds up without it (0020). */
+  countedAsZero?: true;
 }
 
 /** A loaded report, as metrics need it: its facts by role, 2026/2 row number and column. */
@@ -213,7 +216,26 @@ function incomeRole(report: ReportCells | null) {
   return INCOME_STATEMENT_ROLES.find((role) => keys.some((k) => k.startsWith(`${role}|`)));
 }
 
+/** Income statement rows of EBITDA A that count as 0 when they are empty and the operating profit adds up (0020). */
+const EXPENSE_ROWS: readonly number[] = [32, 33, 34];
+
+/**
+ * A cell of the income statement. An empty expense row is a cell of 0 when the operating profit of the same report and
+ * column adds up without it (decision 0020); any other empty cell stays missing.
+ */
+function incomeCell(report: ReportCells, role: string | undefined, row: number, column: string): Cell | undefined {
+  if (role === undefined) return undefined;
+  const at = (r: number) => report.cells.get(key(role, r, column));
+  const cell = at(row);
+  const total = at(38);
+  if (cell !== undefined || total === undefined || !EXPENSE_ROWS.includes(row)) return cell;
+  if (!operatingProfitAddsUp((r) => at(r)?.value, report.scale_multiplier)) return undefined;
+  return { ...total, value: 0n, countedAsZero: true };
+}
+
 function readCell(cell: Cell | undefined, code: string): Read {
+  // The input stays what the filing says, "not reported"; only the calculation uses 0.
+  if (cell?.countedAsZero) return { code, result: notReported(), source: null };
   return { code, result: cell === undefined ? notReported() : ok(cell.value), source: cell?.ref ?? null };
 }
 
@@ -260,7 +282,9 @@ function quarterReader(
       return { code, result: notComputable("missing_input", `${end} tarihli 3 aylık sütun yok.`, [code]), inputs: [] };
     }
     const column = reported?.ref.column_class ?? cumulative;
-    const cell = report.cells.get(key(cashFlow ? CASH_FLOW : (role ?? ""), row, column));
+    const cellOf = (r: ReportCells, incomeStatement: string | undefined, col: string) =>
+      cashFlow ? r.cells.get(key(CASH_FLOW, row, col)) : incomeCell(r, incomeStatement, row, col);
+    const cell = cellOf(report, role, column);
     if (!cell) {
       return {
         code,
@@ -277,9 +301,7 @@ function quarterReader(
       };
     }
     const direct = monthsCovered({ start, end }) === 3;
-    const prev = direct
-      ? undefined
-      : previous?.cells.get(key(cashFlow ? CASH_FLOW : (previousRole ?? ""), row, cumulative));
+    const prev = direct || !previous ? undefined : cellOf(previous, previousRole, cumulative);
     const inputs = direct
       ? [tl(readCell(cell, code))]
       : [tl(readCell(cell, currentName)), tl(readCell(prev, previousName))];
@@ -371,6 +393,25 @@ function quarterCalculation<T>(result: Result<T>, parts: QuarterFlow[], operatio
     formula,
     derived: result.status === "ok" && parts.some((p) => p.flow?.derived),
   };
+}
+
+/** EBITDA A of one column of a report, and the expense rows that were empty and counted as 0 (decision 0020). */
+function ebitdaAOf(report: ReportCells, column: string): { result: Result<bigint>; countedAsZero: string[] } {
+  const role = incomeRole(report);
+  const countedAsZero: string[] = [];
+  const income = (row: number, code: string) => {
+    const cell = incomeCell(report, role, row, column);
+    if (cell?.countedAsZero) countedAsZero.push(code);
+    return cell?.value;
+  };
+  const result = ebitdaA({
+    gross_profit: income(31, "gross_profit"),
+    g_and_a: income(32, "g_and_a"),
+    selling_expenses: income(33, "selling_expenses"),
+    r_and_d: income(34, "r_and_d"),
+    d_and_a: report.cells.get(key(CASH_FLOW, 7, column))?.value,
+  });
+  return { result, countedAsZero };
 }
 
 /** Compute every metric of one report. */
@@ -547,29 +588,20 @@ export function computeReportMetrics(report: ReportCells, context: MetricContext
   const cf = (row: number, code: string, column = CURRENT) =>
     read(hasCashFlow ? CASH_FLOW : undefined, row, column, code);
 
-  const ebitdaInputs = (column: string) => ({
-    gross_profit: is(31, "gross_profit", column),
-    g_and_a: is(32, "g_and_a", column),
-    selling_expenses: is(33, "selling_expenses", column),
-    r_and_d: is(34, "r_and_d", column),
-    d_and_a: cf(7, "d_and_a", column),
-  });
-  const ei = ebitdaInputs(CURRENT);
+  const ei = {
+    gross_profit: is(31, "gross_profit"),
+    g_and_a: is(32, "g_and_a"),
+    selling_expenses: is(33, "selling_expenses"),
+    r_and_d: is(34, "r_and_d"),
+    d_and_a: cf(7, "d_and_a"),
+  };
   const operatingProfit = is(38, "operating_profit");
   const cfo = cf(2, "cfo");
   const capex = cf(133, "capex");
   const netProfit = is(59, "net_profit");
   const generalIs = isRole !== undefined && report.template_family === "general";
 
-  const ebitda = (i: ReturnType<typeof ebitdaInputs>) =>
-    ebitdaA({
-      gross_profit: i.gross_profit.result,
-      g_and_a: i.g_and_a.result,
-      selling_expenses: i.selling_expenses.result,
-      r_and_d: i.r_and_d.result,
-      d_and_a: i.d_and_a.result,
-    });
-  const ebitdaAValue: Result<bigint> = generalIs && hasCashFlow ? ebitda(ei) : na("FAVÖK");
+  const ebitdaAValue: Result<bigint> = generalIs && hasCashFlow ? ebitdaAOf(report, CURRENT).result : na("FAVÖK");
   const ebitdaBValue: Result<bigint> =
     isRole !== undefined && hasCashFlow
       ? ebitdaB({ operating_profit: operatingProfit.result, d_and_a: ei.d_and_a.result })
@@ -725,23 +757,14 @@ export function computeReportMetrics(report: ReportCells, context: MetricContext
   const ttmPeriod = { start: null, end: flowEnd };
   if (generalIs && hasCashFlow && flowStart !== null && flowEnd !== null) {
     const prior = report.quarter === 4 ? null : context.priorYearEnd;
-    const priorYtd = ebitda(ebitdaInputs(PRIOR));
+    const { result: priorYtd, countedAsZero: ytdZeros } = ebitdaAOf(report, PRIOR);
     let priorFull: Result<bigint> = notReported();
+    let fullZeros: string[] = [];
     let priorEnd: IsoDate | null = null;
     if (prior !== null) {
       const priorCells = (role: string, row: number) => prior.cells.get(key(role, row, CURRENT));
       const pRole = incomeRole(prior);
-      const v = (role: string | undefined, row: number): Result<bigint> => {
-        const c = role === undefined ? undefined : priorCells(role, row);
-        return c === undefined ? notReported() : ok(c.value);
-      };
-      priorFull = ebitdaA({
-        gross_profit: v(pRole, 31),
-        g_and_a: v(pRole, 32),
-        selling_expenses: v(pRole, 33),
-        r_and_d: v(pRole, 34),
-        d_and_a: v(CASH_FLOW, 7),
-      });
+      ({ result: priorFull, countedAsZero: fullZeros } = ebitdaAOf(prior, CURRENT));
       priorEnd =
         (pRole === undefined ? undefined : priorCells(pRole, 3))?.period_end ??
         [...prior.cells.entries()].find(([k]) => k.endsWith(`|${CURRENT}`))?.[1].period_end ??
@@ -770,6 +793,12 @@ export function computeReportMetrics(report: ReportCells, context: MetricContext
         : ttm;
     const source =
       prior === null ? "no previous year-end report" : `previous year end: disclosure ${prior.disclosure_id}`;
+    // The two earlier EBITDA A values are not metrics of their own, so the rows counted as 0 in them are named here.
+    const zeros = [
+      ...fullZeros.map((code) => `${code}:prior_full_year`),
+      ...ytdZeros.map((code) => `${code}:prior_year_to_date`),
+    ];
+    const assumed = zeros.length > 0 && ttm.status === "ok" ? ` (not reported, counted as 0: ${zeros.join(", ")})` : "";
     add(
       "ebitda_a_ttm",
       "ttm",
@@ -778,7 +807,7 @@ export function computeReportMetrics(report: ReportCells, context: MetricContext
       "TRY",
       ttm.status === "ok" && ttm.value.from_full_year_report
         ? "ebitda_a (the report covers a full year)"
-        : `ebitda_a + ebitda_a:prior_full_year${adjustment} - ebitda_a:prior_year_to_date (${source})`,
+        : `ebitda_a + ebitda_a:prior_full_year${adjustment} - ebitda_a:prior_year_to_date (${source})${assumed}`,
       [
         derived("ebitda_a", ebitdaAValue, "TRY"),
         derived("ebitda_a:prior_full_year", priorFull, "TRY"),

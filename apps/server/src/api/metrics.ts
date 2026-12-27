@@ -108,7 +108,26 @@ class Sources {
   }
 }
 
-async function inputStep(sources: Sources, i: Record<string, unknown>): Promise<CalculationStep> {
+/**
+ * Why a computed metric counted an empty input as 0, or undefined when it did not. Only these rows ever count as 0:
+ * EBITDA A's expenses (decision 0020) and the borrowings of net debt (decision 0012).
+ */
+function countedAsZero(metric: Record<string, unknown>, input: string): string | undefined {
+  if (metric.status !== "ok") return undefined;
+  if (metric.metric_code === "ebitda_a" && /^(g_and_a|selling_expenses|r_and_d)(:|$)/.test(input)) {
+    return "Esas faaliyet kârı bu kalem olmadan da tutuyor.";
+  }
+  if (metric.metric_code === "net_debt" && input.startsWith("financial_debt:")) {
+    return "Bilanço tutarlılık kontrollerini geçti.";
+  }
+  return undefined;
+}
+
+async function inputStep(
+  sources: Sources,
+  metric: Record<string, unknown>,
+  i: Record<string, unknown>,
+): Promise<CalculationStep> {
   const id = String(i.input_code);
   const label = INPUT_NAMES_TR[id] ?? id;
   const unit = String(i.unit) as Unit;
@@ -126,7 +145,10 @@ async function inputStep(sources: Sources, i: Record<string, unknown>): Promise<
         : { status: "ok", value: String(i.value), unit };
     return { id, label, value };
   }
-  if (status === "not_reported") return { id, label, value: { status: "not_reported", value: null, unit } };
+  if (status === "not_reported") {
+    const reason = countedAsZero(metric, id);
+    return { id, label, value: { status, value: null, unit, ...(reason ? { counted_as_zero: reason } : {}) } };
+  }
   return {
     id,
     label,
@@ -213,7 +235,7 @@ export function metricRoutes(db: Database): Routes {
         let calculation: Calculation | undefined;
         if (formula !== "" || inputs.length > 0) {
           const steps: CalculationStep[] = [];
-          for (const i of inputs) steps.push(await inputStep(sources, i));
+          for (const i of inputs) steps.push(await inputStep(sources, m, i));
           if (status === "ok")
             steps.push({ id: "result", label: METRIC_LABELS[code] ?? code, formula, result: String(m.value) });
           calculation = {

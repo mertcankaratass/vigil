@@ -5,6 +5,7 @@
 import { describe, expect, test } from "bun:test";
 import type { Source, Value } from "@vigil/api-types";
 import { renderToStaticMarkup } from "react-dom/server";
+import { CalculationSteps } from "../src/components/CalculationSteps.tsx";
 import { SourcedValue } from "../src/components/SourcedValue.tsx";
 import { formatValue, statementOfTable } from "../src/lib/values.ts";
 
@@ -130,4 +131,25 @@ describe("helpers", () => {
     expect(formatValue({ status: "ok", value: "45", unit: "days" })).toBe("45 gün");
     expect(formatValue({ status: "ok", value: "12", unit: "count" })).toBe("12");
   });
+});
+
+test("an empty cell a calculation counted as 0 says so, with the reason (#528)", () => {
+  const reason = "Esas faaliyet kârı bu kalem olmadan da tutuyor.";
+  const empty: Value = { status: "not_reported", value: null, unit: "TRY", counted_as_zero: reason };
+  expect(text(render(empty))).toBe(`— Şirket bu hücreyi boş bırakmış; hesapta 0 sayıldı. ${reason}`);
+
+  const steps = (value: Value) =>
+    text(
+      renderToStaticMarkup(
+        <CalculationSteps
+          calculation={{
+            formula: "r_and_d",
+            definition: { id: "ebitda_a", version: "1", url: "/methodology/ebitda_a" },
+            steps: [{ id: "r_and_d", label: "Ar-Ge", value }],
+          }}
+        />,
+      ),
+    );
+  expect(steps(empty)).toContain("(0 sayıldı)");
+  expect(steps({ status: "not_reported", value: null, unit: "TRY" })).not.toContain("0 sayıldı");
 });

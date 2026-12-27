@@ -272,6 +272,7 @@ Every error has the same shape and an HTTP status:
 - **Calculation:** a computed metric has one step per input (a Value with the cell it was read from), then a `result` step with the formula.
   - A TTM input is CPI-adjusted (#93), so its value can differ from the cell's; the step keeps the cell as its source.
   - Quarterly `gross_margin`, `gross_margin_change`, `ebitda_a`, `ebitda_b` and `cfo` use reported three-month flows when available. For a flow derived across reports, the calculation includes both cumulative cells with their own document IDs and the exact CPI factor used before subtraction.
+  - An input the company left empty but the metric counts as 0 (an expense row of `ebitda_a`, decision 0020; a borrowing row of `net_debt`, decision 0012) stays `not_reported`, and its `counted_as_zero` says why, in Turkish.
 - **Not computable:** the metric carries its `reason`, with `needs` listing the missing data, and the inputs it had.
 - `period_end` is the latest period end among the metrics, `null` when the report has none.
 

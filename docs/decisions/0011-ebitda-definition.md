@@ -36,6 +36,7 @@ Option 1.
 - **Depreciation and amortisation:** `Amortisman ve İtfa Gideri İle İlgili Düzeltmeler` from the cash flow statement (role 520003, row 7). It is only reported cumulatively.
 - Wherever EBITDA is shown, both definitions are shown, labelled "A" and "B", with the difference between them. Findings and ratios use A.
 - If the depreciation row is missing, EBITDA is "not computable" with that reason; it is never computed with zero depreciation.
+- An expense row (32, 33, 34) the company left empty counts as 0 only when the operating profit adds up without it ([0020](0020-empty-expense-rows.md)).
 
 Row numbers refer to the general template roles 310003 (income statement) and 520003 (cash flow statement).
 

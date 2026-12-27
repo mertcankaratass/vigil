@@ -95,7 +95,8 @@ interface ValueBase {
 export type Value = ValueBase &
   (
     | { status: "ok"; value: string; source?: Source; calculation?: Calculation }
-    | { status: "not_reported"; value: null; source?: Source }
+    /** `counted_as_zero`: why a calculation counted this empty cell as 0 (decisions 0012, 0020), in Turkish. */
+    | { status: "not_reported"; value: null; source?: Source; counted_as_zero?: string }
     | { status: "not_computable"; value: null; reason: Reason; calculation?: Calculation }
   );
 

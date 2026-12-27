@@ -58,6 +58,9 @@ function Details({ value }: { value: Value }) {
     return <NotComputable reason={value.reason} showStatus={false} />;
   }
   if (value.status === "not_reported") {
+    if (value.counted_as_zero) {
+      return <p>Şirket bu hücreyi boş bırakmış; hesapta 0 sayıldı. {value.counted_as_zero}</p>;
+    }
     return <p>Şirket bu hücreyi boş bırakmış.</p>;
   }
   if (value.source) {

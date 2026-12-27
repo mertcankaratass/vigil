@@ -6,7 +6,8 @@
  * Input names in reasons are glossary codes (`docs/glossary.md`): `financial_debt` for borrowings, `cash` for cash
  * and cash equivalents.
  */
-import { INCOME_STATEMENT_ROLES } from "./formulas.ts";
+import { ROUNDING_TOLERANCE } from "./checks.ts";
+import { INCOME_STATEMENT_ROLES, INCOME_STATEMENT_SUBTOTALS } from "./formulas.ts";
 import type { ParsedFiling } from "./parser.ts";
 import { collect, type Input, notComputable, notReported, ok, type Result, zeroDenominator } from "./result.ts";
 import { canonicalFact, defaultRowMaps, resolveRows } from "./row-map.ts";
@@ -91,10 +92,27 @@ export interface EbitdaInputs {
   d_and_a?: Input<bigint>;
 }
 
+const OPERATING_PROFIT_PARTS = INCOME_STATEMENT_SUBTOTALS.find(([total]) => total === 38)?.[2] ?? [];
+
+/**
+ * Whether the operating profit (row 38) of one income statement column is the sum of the rows the company filled in
+ * (31 to 37), within the rounding of the subtotal check (#15). Then an expense row left empty is an expense of 0: the
+ * company's own total leaves no room for it (decision 0020). `amount` gives a row's TL amount in that column, or
+ * undefined when it is empty; `unit` is what one unit of the report is in TL.
+ */
+export function operatingProfitAddsUp(amount: (row: number) => bigint | undefined, unit: bigint): boolean {
+  const total = amount(38);
+  if (total === undefined || amount(31) === undefined) return false;
+  const difference = OPERATING_PROFIT_PARTS.reduce((rest, row) => rest - (amount(row) ?? 0n), total);
+  const tolerance = ROUNDING_TOLERANCE * BigInt(OPERATING_PROFIT_PARTS.length) * unit;
+  return (difference < 0n ? -difference : difference) <= tolerance;
+}
+
 /**
  * EBITDA definition A (decision 0011, the default): gross profit + general and administrative + selling + R&D
  * expenses + D&A. Expenses are filed as negative numbers, so they are added. Missing D&A makes it not computable;
- * it is never computed with zero D&A.
+ * it is never computed with zero D&A. An expense row the company left empty is 0 only when `operatingProfitAddsUp`
+ * (decision 0020); the caller passes that 0.
  */
 export function ebitdaA(i: EbitdaInputs): Result<bigint> {
   const c = collect({

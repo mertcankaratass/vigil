@@ -104,7 +104,8 @@ export const METRIC_DEFINITIONS: readonly MetricDefinition[] = [
     id: "ebitda_a",
     name: "FAVÖK (tanım A — varsayılan)",
     definition: "Brüt kâr − faaliyet giderleri + amortisman ve itfa giderleri",
-    notes: "Ana faaliyet performansını yansıtır; esas faaliyetlerden diğer gelir/giderleri içermez (karar 0011).",
+    notes:
+      "Ana faaliyet performansını yansıtır; esas faaliyetlerden diğer gelir/giderleri içermez (karar 0011). Raporda boş bırakılan genel yönetim, pazarlama veya Ar-Ge gideri, esas faaliyet kârı onsuz da tutuyorsa 0 sayılır (karar 0020).",
   },
   {
     id: "ebitda_b",
@@ -307,6 +308,11 @@ export const DECISION_RECORDS: readonly DecisionRecord[] = [
     id: "0019",
     file: "0019-labeling-protocol.md",
     title: "Etiketleme protokolü: iki bağımsız değerlendirici ve hakem",
+  },
+  {
+    id: "0020",
+    file: "0020-empty-expense-rows.md",
+    title: "FAVÖK'te boş gider satırı: esas faaliyet kârı tutuyorsa 0",
   },
 ];
 

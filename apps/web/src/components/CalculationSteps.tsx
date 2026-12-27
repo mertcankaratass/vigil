@@ -8,6 +8,7 @@ function Step({ step, result }: { step: CalculationStep; result?: Value }) {
       <li data-step={step.id}>
         <code>{step.id}</code> <span className="calculation-label">{step.label}</span> ={" "}
         <SourcedValue value={step.value} label={step.label} />
+        {step.value.status === "not_reported" && step.value.counted_as_zero && " (0 sayıldı)"}
       </li>
     );
   }
