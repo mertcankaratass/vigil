@@ -4,7 +4,8 @@
  *
  * The metrics are those defined so far (#60 EBITDA, #61 gross margin, #62 cash quality, the balance sheet ratios and
  * net debt of decision 0012, TTM EBITDA of decision 0014). They are read from the report's own facts in DuckDB, so a
- * metric always matches the stored report:
+ * metric always matches the stored report. The row numbers below are those of 2026/2: older templates number some
+ * lines differently, so each stored row is first matched by its label through the row maps (#522).
  *
  * | Metric | Period | Rows (general template) |
  * |---|---|---|
@@ -36,6 +37,7 @@ import {
   cfoToEbitda,
   collect,
   currentRatio,
+  defaultRowMaps,
   ebitdaA,
   ebitdaB,
   freeCashFlow,
@@ -55,6 +57,7 @@ import {
   pyRound,
   quickRatio,
   type Result,
+  resolveRows,
   restatesForInflation,
   samePresentation,
   type ThreeMonth,
@@ -85,7 +88,7 @@ interface Cell {
   period_type: string;
 }
 
-/** A loaded report, as metrics need it: its facts by role, row number and column. */
+/** A loaded report, as metrics need it: its facts by role, 2026/2 row number and column. */
 export interface ReportCells {
   disclosure_id: number;
   company_code: string;
@@ -98,7 +101,7 @@ export interface ReportCells {
   cells: Map<string, Cell>;
 }
 
-const key = (role: string, row: number, column: string) => `${role}|${row}|${column}`;
+const key = (role: string, row: number | string, column: string) => `${role}|${row}|${column}`;
 
 /** Read a report from DuckDB; null when it is not loaded. */
 export async function readReportCells(db: Database, disclosureId: number): Promise<ReportCells | null> {
@@ -111,14 +114,27 @@ export async function readReportCells(db: Database, disclosureId: number): Promi
   if (r === undefined) return null;
   const facts = await rows(
     db,
-    `SELECT role_code, row_id, column_class, period_type, strftime(period_start, '%Y-%m-%d') AS period_start,
+    `SELECT role_code, row_id, label_tr, column_class, period_type, strftime(period_start, '%Y-%m-%d') AS period_start,
        strftime(period_end, '%Y-%m-%d') AS period_end, normalized_value_tl::VARCHAR AS value
      FROM facts WHERE disclosure_id = $1`,
     [id],
   );
+  const family = String(r.template_family);
+  const { templateRows } = resolveRows(
+    {
+      facts: facts.map((f) => ({
+        template_family: family,
+        role_code: String(f.role_code),
+        row_id: String(f.row_id),
+        label_tr: String(f.label_tr),
+      })),
+    },
+    defaultRowMaps(),
+  );
   const cells = new Map<string, Cell>();
   for (const f of facts) {
-    const row = Number(String(f.row_id).split("-").pop());
+    // A line the maps do not know keeps its own id: it still tells the report's periods, but is no metric's input.
+    const row = templateRows.get(String(f.row_id)) ?? String(f.row_id);
     cells.set(key(String(f.role_code), row, String(f.column_class)), {
       value: BigInt(String(f.value)),
       ref: { disclosure_id: disclosureId, row_id: String(f.row_id), column_class: String(f.column_class) },
@@ -133,7 +149,7 @@ export async function readReportCells(db: Database, disclosureId: number): Promi
     year: Number(r.year),
     quarter: Number(r.quarter),
     consolidation_type: String(r.consolidation_type),
-    template_family: String(r.template_family),
+    template_family: family,
     scale_multiplier: BigInt(String(r.scale)),
     cells,
   };

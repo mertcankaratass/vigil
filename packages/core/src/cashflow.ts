@@ -4,40 +4,48 @@
  *
  *   net profit (`net_profit`, income statement row 59 in 2026/2)
  *   profit in the cash flow statement (`cash_flow_profit`, row 3); a difference from net profit is shown as its own line
- *   + non-cash adjustments (row 6 — no canonical item yet, read by number), with D&A (`depreciation_amortization`, row 7) shown separately
+ *   + non-cash adjustments (row 6), with D&A (`depreciation_amortization`, row 7) shown separately
  *   + working capital changes (`working_capital_change`, row 65), by component (decision 0013)
  *   = cash from operations (`cash_generated_from_operations`, row 102)
- *   + payments and receipts (rows 103-118 — no canonical items yet, read by number), each reported row shown
- *   + inflation effect (row 119 — no canonical item yet, read by number)
+ *   + payments and receipts (rows 103-118), each reported row shown
+ *   + inflation effect (row 119)
  *   = operating cash flow (`operating_cash_flow`, row 2)
+ *
+ * Row numbers here are those of 2026/2. Older templates number the same lines differently, so a filing's lines are
+ * found by label through the row maps, never by number (#522).
  *
  * A row the company left empty is "not reported", never zero. The bridge says whether it closes with the filed
  * subtotals; it does not repair a filing that does not.
  */
 import { INCOME_STATEMENT_ROLES } from "./formulas.ts";
-import type { ParsedFiling } from "./parser.ts";
+import type { ParsedFiling, ParsedFinancialFact } from "./parser.ts";
 import { collect, type Input, notReported, ok, type Result } from "./result.ts";
-import { canonicalFact, defaultRowMaps, resolveRows } from "./row-map.ts";
+import { canonicalFact, defaultRowMaps, type RowResolution, resolveRows } from "./row-map.ts";
 
 export const CASH_FLOW_ROLE = "520003";
 
 /**
- * The values of one column of one statement, by row number. Rows the company left empty are absent: the parser
- * does not emit empty cells.
+ * One column of the cash flow statement by 2026/2 row number, whatever numbers the filing's own template uses. Rows the
+ * company left empty, and lines the row maps do not know, are absent.
  */
-export function rowValues(filing: ParsedFiling, role: string, column: string): Map<number, bigint> {
-  const out = new Map<number, bigint>();
+export function cashFlowByTemplateRow(
+  filing: ParsedFiling,
+  resolved: RowResolution,
+  column: string,
+): Map<number, ParsedFinancialFact> {
+  const out = new Map<number, ParsedFinancialFact>();
   for (const f of filing.facts) {
-    if (f.role_code !== role || f.column_class !== column) continue;
-    out.set(Number(f.row_id.split("-").pop()), f.normalized_value_tl);
+    if (f.role_code !== CASH_FLOW_ROLE || f.column_class !== column) continue;
+    const row = resolved.templateRows.get(f.row_id);
+    if (row !== undefined) out.set(row, f);
   }
   return out;
 }
 
 /**
  * Working capital rows of the cash flow statement named by decision 0013, core items first.
- * Core items have canonical names in `packages/core/maps/` (#410); the remaining four (rows 75, 83, 89, 98) have no
- * canonical item yet and stay by row number for now.
+ * Core items have canonical names in `packages/core/maps/` (#410); the remaining four have none yet and are found by
+ * the label the maps give their row.
  */
 export const WORKING_CAPITAL_COMPONENTS = [
   { code: "trade_receivables", item: "change_trade_receivables", row: 68, core: true },
@@ -51,7 +59,7 @@ export const WORKING_CAPITAL_COMPONENTS = [
 
 /**
  * Payment and receipt rows between cash from operations (102) and the inflation effect (119).
- * Most of these lines have no canonical item in `packages/core/maps/` yet, so they stay by row number for now (#410).
+ * They have no canonical items; the maps know their labels.
  */
 export const OPERATING_PAYMENT_ROWS: readonly number[] = Array.from({ length: 16 }, (_, k) => 103 + k);
 
@@ -168,9 +176,7 @@ export function cashFlowBridge(cf: ReadonlyMap<number, bigint>, netProfit: Input
 
 /**
  * The bridge for one column of a parsed filing, resolving every row that has a canonical item through the row maps
- * (#410). Rows without a canonical item in `packages/core/maps/` (non-cash adjustments subtotal row 6, non-core
- * working capital rows 75/83/89/98, operating payment rows 103–118, and inflation effect row 119) stay by row number
- * for now. When `netProfit` is omitted, `net_profit` is resolved from the income statement in the same column.
+ * (#410), and the others by the label the maps give their row (#522). `row` is the filing's own row number. When `netProfit` is omitted, `net_profit` is resolved from the income statement in the same column.
  */
 export function cashFlowBridgeFromFiling(
   filing: ParsedFiling,
@@ -178,7 +184,13 @@ export function cashFlowBridgeFromFiling(
   netProfit?: Input<bigint>,
 ): CashFlowBridge {
   const resolved = resolveRows(filing, defaultRowMaps());
-  const byRow = rowValues(filing, CASH_FLOW_ROLE, column);
+  const byRow = cashFlowByTemplateRow(filing, resolved, column);
+  const mappedLine = (row: number, code: string): BridgeLine => {
+    const fact = byRow.get(row);
+    return fact === undefined
+      ? { row, code, value: notReported() }
+      : { row: Number(fact.row_id.split("-").pop()), code, value: ok(fact.normalized_value_tl) };
+  };
   const canonicalLine = (item: string, fallbackRow: number, code: string): BridgeLine => {
     const fact = canonicalFact(filing, resolved, item, column, [CASH_FLOW_ROLE]);
     if (fact !== undefined) {
@@ -197,18 +209,17 @@ export function cashFlowBridgeFromFiling(
   return buildBridge({
     netProfit: resolvedNetProfit,
     profit: canonicalLine("cash_flow_profit", 3, "profit_in_cash_flow"),
-    // Rows without a canonical item yet stay by row number for now (#410).
-    nonCash: line(byRow, 6, "non_cash_adjustments"),
+    nonCash: mappedLine(6, "non_cash_adjustments"),
     dAndA: canonicalLine("depreciation_amortization", 7, "d_and_a"),
     wc: canonicalLine("working_capital_change", 65, "working_capital_change"),
     components: WORKING_CAPITAL_COMPONENTS.map((c) =>
-      c.item !== null ? canonicalLine(c.item, c.row, c.code) : line(byRow, c.row, c.code),
+      c.item !== null ? canonicalLine(c.item, c.row, c.code) : mappedLine(c.row, c.code),
     ),
     cashFromOps: canonicalLine("cash_generated_from_operations", 102, "cash_from_operations"),
     payments: OPERATING_PAYMENT_ROWS.filter((r) => byRow.has(r)).map((r) =>
-      line(byRow, r, `operating_cash_flow_row_${r}`),
+      mappedLine(r, `operating_cash_flow_row_${r}`),
     ),
-    inflation: line(byRow, 119, "inflation_effect"),
+    inflation: mappedLine(119, "inflation_effect"),
     operatingCashFlow: canonicalLine("operating_cash_flow", 2, "cfo"),
   });
 }

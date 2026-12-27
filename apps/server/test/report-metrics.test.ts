@@ -88,7 +88,11 @@ function q2(
         rows: [
           { row: 2, label: "İŞLETME FAALİYETLERİNDEN NAKİT AKIŞLARI", values: { 4: 80_000, 5: 70_000 } },
           { row: 7, label: "Amortisman ve İtfa Gideri İle İlgili Düzeltmeler", values: { 4: 40_000, 5: 30_000 } },
-          { row: 133, label: "Maddi ve Maddi Olmayan Duran Varlıkların Alımı", values: { 4: -60_000, 5: -50_000 } },
+          {
+            row: 133,
+            label: "Maddi ve Maddi Olmayan Duran Varlıkların Alımından Kaynaklanan Nakit Çıkışları",
+            values: { 4: -60_000, 5: -50_000 },
+          },
         ],
       },
     ],
@@ -250,7 +254,7 @@ describe("the metrics of a report", () => {
       ["2026-04-01", "2026-06-30"],
     ]);
     expect(by("gross_margin_change", "three_month")[0]?.unit).toBe("bps");
-    expect(all.map((m) => m.definition_version)).toEqual(all.map(() => "2026-12-25"));
+    expect(all.map((m) => m.definition_version)).toEqual(all.map(() => "2026-12-27"));
   });
 
   test("every input names the cell it was read from", async () => {
@@ -406,19 +410,19 @@ describe("three-month flows", () => {
           headers: incomeHeaders,
           rows: [
             { row: 3, label: "Hasılat", values: { 4: 1000 * quarter, 5: revenuePrior, 6: 400, 7: 500 } },
-            { row: 31, label: "Brüt kâr", values: { 4: gross, 5: grossPrior, 6: 100, 7: 200 } },
-            { row: 32, label: "Genel yönetim giderleri", values: { 4: -50 * quarter, 6: -10 } },
-            { row: 33, label: "Pazarlama giderleri", values: { 4: -30 * quarter, 6: -6 } },
-            { row: 34, label: "Araştırma ve geliştirme giderleri", values: { 4: -20 * quarter, 6: -4 } },
-            { row: 38, label: "Esas faaliyet kârı", values: { 4: 210 * quarter, 6: 90 } },
+            { row: 31, label: "BRÜT KAR (ZARAR)", values: { 4: gross, 5: grossPrior, 6: 100, 7: 200 } },
+            { row: 32, label: "Genel Yönetim Giderleri", values: { 4: -50 * quarter, 6: -10 } },
+            { row: 33, label: "Pazarlama Giderleri", values: { 4: -30 * quarter, 6: -6 } },
+            { row: 34, label: "Araştırma ve Geliştirme Giderleri", values: { 4: -20 * quarter, 6: -4 } },
+            { row: 38, label: "ESAS FAALİYET KARI (ZARARI)", values: { 4: 210 * quarter, 6: 90 } },
           ],
         },
         {
           role: "520003",
           headers,
           rows: [
-            { row: 2, label: "İşletme nakit akışı", values: { 4: 80 * quarter } },
-            { row: 7, label: "Amortisman ve itfa payları", values: { 4: 40 * quarter } },
+            { row: 2, label: "İŞLETME FAALİYETLERİNDEN NAKİT AKIŞLARI", values: { 4: 80 * quarter } },
+            { row: 7, label: "Amortisman ve İtfa Gideri İle İlgili Düzeltmeler", values: { 4: 40 * quarter } },
           ],
         },
       ],
@@ -586,7 +590,7 @@ describe("three-month flows", () => {
     correction.disclosureId = 202610;
     correction.published = "18.08.2026 12:00:00";
     const cashFlow = correction.tables[1] as FixtureTable;
-    cashFlow.rows = [{ row: 2, label: "İşletme nakit akışı", values: { 4: -85 } }];
+    cashFlow.rows = [{ row: 2, label: "İŞLETME FAALİYETLERİNDEN NAKİT AKIŞLARI", values: { 4: -85 } }];
     const solo = {
       ...filing(1),
       disclosureId: 202611,

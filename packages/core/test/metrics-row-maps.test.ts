@@ -146,12 +146,22 @@ describe("cash flow bridge by canonical item (KATMR 6M 2026)", () => {
     });
   });
 
-  test("rows without a canonical item are still read by number, as the issue says", () => {
+  test("rows moved down by 3: the lines without a canonical item are found by their labels too (#522)", () => {
+    const b = cashFlowBridgeFromFiling(shifted(f, CASH_FLOW_ROLE, 3), COL, ok(NET_PROFIT_2026));
+    expect(b.non_cash_adjustments).toEqual({ ...byNumber.non_cash_adjustments, row: 9 });
+    expect(b.working_capital_components.slice(3).map((l) => l.value)).toEqual(
+      byNumber.working_capital_components.slice(3).map((l) => l.value),
+    );
+    expect(b.payments.map((l) => [l.row, l.code, l.value])).toEqual(
+      byNumber.payments.map((l) => [Number(l.row) + 3, l.code, l.value]),
+    );
+    expect(b.closes).toBe(true);
+  });
+
+  test("lines the maps do not know are not reported, whatever their number", () => {
     const b = cashFlowBridgeFromFiling(unknownLabels(f, CASH_FLOW_ROLE), COL, ok(NET_PROFIT_2026));
-    expect(b.non_cash_adjustments).toEqual(byNumber.non_cash_adjustments);
-    expect(b.working_capital_components.slice(3)).toEqual(byNumber.working_capital_components.slice(3));
-    expect(b.payments).toEqual(byNumber.payments);
-    expect(b.inflation_effect).toEqual(byNumber.inflation_effect);
+    expect(b.non_cash_adjustments.value.status).toBe("not_reported");
+    expect(b.payments).toEqual([]);
   });
 
   test("a canonical row the maps cannot find is not reported, never zero, and the bridge does not claim to close", () => {

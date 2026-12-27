@@ -48,3 +48,7 @@
 
 # packages/core/test/working-capital-gaps.test.ts (#63)
 2026_2/SDTTR_1651800_2026_2.xls
+
+# apps/server/test/old-template-metrics.test.ts (#522)
+2023_4/ASELS_1262825_2023_4.xls
+2024_1/FROTO_1289787_2024_1.xls

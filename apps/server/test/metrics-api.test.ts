@@ -49,7 +49,7 @@ const FIRST: FixtureFiling = {
     {
       role: "520003",
       headers: H1,
-      rows: [{ row: 2, label: "İşletme nakit akışı", values: { 4: 20_000 } }],
+      rows: [{ row: 2, label: "İŞLETME FAALİYETLERİNDEN NAKİT AKIŞLARI", values: { 4: 20_000 } }],
     },
   ],
 };
@@ -87,7 +87,7 @@ const Q1: FixtureFiling = {
     {
       role: "520003",
       headers: ["Cari Dönem <br>01.01.2026 - 31.03.2026", "Önceki Dönem <br>01.01.2025 - 31.03.2025"],
-      rows: [{ row: 2, label: "İşletme nakit akışı", values: { 4: 12_147 } }],
+      rows: [{ row: 2, label: "İŞLETME FAALİYETLERİNDEN NAKİT AKIŞLARI", values: { 4: 12_147 } }],
     },
   ],
 };

@@ -282,7 +282,7 @@ describe("the bridge from profit to cash", () => {
       6: ["Dönem Net Karı (Zararı) Mutabakatı İle İlgili Düzeltmeler", mn(45), mn(10), mn(80)],
       7: ["Amortisman ve İtfa Gideri İle İlgili Düzeltmeler", mn(30), mn(8), mn(40)],
       65: ["İşletme Sermayesinde Gerçekleşen Değişimler", mn(-400), mn(-60), mn(-400)],
-      81: ["Stoklardaki Azalışlar (Artışlar) ile İlgili Düzeltmeler", mn(-390), null, null],
+      81: ["Stoklardaki Azalışlar (Artışlar) İle İlgili Düzeltmeler", mn(-390), null, null],
       102: ["Faaliyetlerden Elde Edilen Nakit Akışları", mn(-100), mn(50), mn(80)],
       116: ["Vergi İadeleri (Ödemeleri)", mn(-50), null, null],
       120: ["YATIRIM FAALİYETLERİNDEN KAYNAKLANAN NAKİT AKIŞLARI", mn(999), mn(999), mn(999)],

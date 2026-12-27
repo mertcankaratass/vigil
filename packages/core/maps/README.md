@@ -23,7 +23,7 @@ number. Issues #30–#34.
 | `row_2026_2` | the row number in 2026/2, for reading the file; **not** a key |
 | `label_tr` | the row's label, exactly as in the file |
 | `canonical_item` | an item from `canonical_items.csv`, or `-` when the row has no canonical meaning |
-| `files_2026_2` | how many 2026/2 filings had a value in this row |
+| `files_2026_2` | how many 2026/2 filings had a value in this row (0: seen only in other quarters) |
 
 **A row is matched by `template_family` + `role_code` + `part` + `label_tr`**, never by its number. The part is needed
 because some labels repeat: `Ticari Alacaklar` is both a current and a non-current asset, and the insurance template

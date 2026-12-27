@@ -405,6 +405,7 @@ holding,520003,CASH_FLOW_INDIRECT,operating,106,Alınan Faiz,interest_received_o
 holding,520003,CASH_FLOW_INDIRECT,operating,114,Çalışanlara Sağlanan Faydalara İlişkin Karşılıklar Kapsamında Yapılan Ödemeler,-,5
 holding,520003,CASH_FLOW_INDIRECT,operating,115,Diğer Karşılıklara İlişkin Ödemeler,-,2
 holding,520003,CASH_FLOW_INDIRECT,operating,116,Vergi İadeleri (Ödemeleri),taxes_paid,8
+holding,520003,CASH_FLOW_INDIRECT,operating,117,Diğer Nakit Girişleri (Çıkışları),-,0
 holding,520003,CASH_FLOW_INDIRECT,operating,118,Durdurulan Faaliyetlere İlişkin Net Nakit Akışları,-,2
 holding,520003,CASH_FLOW_INDIRECT,investing,120,YATIRIM FAALİYETLERİNDEN KAYNAKLANAN NAKİT AKIŞLARI,investing_cash_flow,8
 holding,520003,CASH_FLOW_INDIRECT,investing,121,Bağlı Ortaklıkların Kontrolünün Kaybı Sonucunu Doğuracak Satışlara İlişkin Nakit Girişleri,-,3

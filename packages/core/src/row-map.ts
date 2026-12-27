@@ -4,10 +4,9 @@
  *
  * A row is matched by its label within its role code, never by its number. Row numbers shift between periods (ALBRK
  * `par-banks_role_210013`: row 91 in 2026/1, 94 in 2026/2) and differ between variants, but the order of the rows in
- * a role stays. So the filing's rows are walked in order against the map's rows of the same role. Some labels repeat
- * in a role (`Ticari Alacaklar`, current and non-current), and a filing lists only the rows that have a value. So
- * among the map rows with the same label still ahead, the one taken is the closest to the row number expected from
- * the shift seen so far.
+ * a role stays. So the filing's rows are aligned in order with the map's rows of the same role. Some labels repeat in
+ * a role (`Ticari Alacaklar`, current and non-current), and a filing lists only the rows that have a value. So the
+ * alignment taken is the one that matches the most rows, then the one with the steadiest shift in row numbers.
  */
 import { readFileSync } from "node:fs";
 import type { ParsedFiling, ParsedFinancialFact } from "./parser.ts";
@@ -188,14 +187,70 @@ export interface UnknownRow {
 export interface RowResolution {
   /** Canonical item -> its row in each role that has it (`310003` and `420000` can both have `net_profit`). */
   items: ReadonlyMap<string, readonly ResolvedRow[]>;
+  /**
+   * The filing's row id -> the number the map gives that line (`row_2026_2`). The same line has other numbers in older
+   * templates: capital expenditure is row 133 of the cash flow statement, but 131 in 2023/4 (#522). Rows no map knows
+   * are not in it.
+   */
+  templateRows: ReadonlyMap<string, number>;
   /** Rows of the filing that no map knows: candidates for `bun run suggest-maps` (#42). */
   unknown: readonly UnknownRow[];
 }
 
 const rowNumber = (rowId: string) => Number(rowId.slice(rowId.lastIndexOf("-row-") + 5));
 
+/**
+ * The map row of each of a role's rows, both in order: the pairing by label that matches the most rows, and among those
+ * the one whose difference in row number changes least from one match to the next. Undefined for a row without a match.
+ *
+ * Taking the best match row by row is not enough: a label that the map has only further down (a payment line of the
+ * financing part, filed in the operating part) would skip every row in between (#522).
+ */
+function alignRows(
+  rows: readonly { row: number; label: string }[],
+  map: readonly RowMapEntry[],
+): (RowMapEntry | undefined)[] {
+  const byLabel = new Map<string, number[]>();
+  map.forEach((e, j) => {
+    byLabel.set(e.label_tr, [...(byLabel.get(e.label_tr) ?? []), j]);
+  });
+  interface Pair {
+    i: number;
+    j: number;
+    shift: number;
+    count: number;
+    cost: number;
+    previous: Pair | null;
+  }
+  const pairs: Pair[] = [];
+  let best: Pair | null = null;
+  const better = (count: number, cost: number, than: Pair) =>
+    count > than.count || (count === than.count && cost < than.cost);
+  for (const [i, r] of rows.entries()) {
+    const before = pairs.length;
+    for (const j of byLabel.get(r.label) ?? []) {
+      const shift = r.row - (map[j] as RowMapEntry).row;
+      const pair: Pair = { i, j, shift, count: 1, cost: Math.abs(shift), previous: null };
+      for (let k = 0; k < before; k++) {
+        const q = pairs[k] as Pair;
+        if (q.j >= j) continue;
+        const cost = q.cost + Math.abs(shift - q.shift);
+        if (better(q.count + 1, cost, pair)) Object.assign(pair, { count: q.count + 1, cost, previous: q });
+      }
+      pairs.push(pair);
+      if (best === null || better(pair.count, pair.cost, best)) best = pair;
+    }
+  }
+  const out: (RowMapEntry | undefined)[] = rows.map(() => undefined);
+  for (let p: Pair | null = best; p !== null; p = p.previous) out[p.i] = map[p.j];
+  return out;
+}
+
+/** What matching a row needs: a stored fact has it as well as a parsed one. */
+export type RowFact = Pick<ParsedFinancialFact, "template_family" | "role_code" | "row_id" | "label_tr">;
+
 /** Find the canonical item of every row of the filing. */
-export function resolveRows(filing: Pick<ParsedFiling, "facts">, maps: RowMaps): RowResolution {
+export function resolveRows(filing: { facts: readonly RowFact[] }, maps: RowMaps): RowResolution {
   // The filing's distinct rows, per role, in order.
   const roles = new Map<string, Map<number, { row_id: string; label: string; family: string; role: string }>>();
   for (const f of filing.facts) {
@@ -207,26 +262,23 @@ export function resolveRows(filing: Pick<ParsedFiling, "facts">, maps: RowMaps):
     roles.set(k, rows);
   }
   const items = new Map<string, ResolvedRow[]>();
+  const templateRows = new Map<string, number>();
   const unknown: UnknownRow[] = [];
   for (const [k, rows] of roles) {
     const map = maps.byRole.get(k) ?? [];
-    let next = 0;
-    let shift = 0;
-    for (const [n, r] of [...rows].sort((a, b) => a[0] - b[0])) {
-      let best = -1;
-      for (let j = next; j < map.length; j++) {
-        const e = map[j] as RowMapEntry;
-        if (e.label_tr !== r.label) continue;
-        if (best < 0 || Math.abs(e.row + shift - n) < Math.abs((map[best] as RowMapEntry).row + shift - n)) best = j;
-      }
-      if (best < 0) {
+    const ordered = [...rows].sort((a, b) => a[0] - b[0]);
+    const matches = alignRows(
+      ordered.map(([n, r]) => ({ row: n, label: r.label })),
+      map,
+    );
+    ordered.forEach(([n, r], i) => {
+      const e = matches[i];
+      if (e === undefined) {
         unknown.push({ row_id: r.row_id, template_family: r.family, role_code: r.role, row: n, label_tr: r.label });
-        continue;
+        return;
       }
-      const e = map[best] as RowMapEntry;
-      next = best + 1;
-      shift = n - e.row;
-      if (e.canonical_item === null) continue;
+      templateRows.set(r.row_id, e.row);
+      if (e.canonical_item === null) return;
       const resolved: ResolvedRow = {
         item: e.canonical_item,
         row_id: r.row_id,
@@ -237,9 +289,9 @@ export function resolveRows(filing: Pick<ParsedFiling, "facts">, maps: RowMaps):
         part: e.part,
       };
       items.set(e.canonical_item, [...(items.get(e.canonical_item) ?? []), resolved]);
-    }
+    });
   }
-  return { items, unknown };
+  return { items, templateRows, unknown };
 }
 
 /**

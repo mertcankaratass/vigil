@@ -2,7 +2,12 @@
  * Rule-based findings (prototype, docs/VIGIL.md §9). Code names S1-S3; user-facing text calls them findings
  * ("bulgu"), never signals (docs/legal.md). Thresholds come from the configuration (decisions 0015 and 0018).
  */
-import { CASH_FLOW_ROLE, OPERATING_PAYMENT_ROWS, WORKING_CAPITAL_COMPONENTS } from "./cashflow.ts";
+import {
+  CASH_FLOW_ROLE,
+  cashFlowByTemplateRow,
+  OPERATING_PAYMENT_ROWS,
+  WORKING_CAPITAL_COMPONENTS,
+} from "./cashflow.ts";
 import type { CompanyType, CompanyTypeEntry } from "./company-types.ts";
 import type { VigilConfig } from "./config.ts";
 import { type CpiSeries, cpiFactor, monthEnding } from "./cpi.ts";
@@ -78,7 +83,7 @@ export interface SignalObject {
  * then computes the stored findings again at its next start (#403). 2: no CPI for companies that do not restate (#514).
  * 3: S1 for year-end reports (#507).
  */
-export const FINDING_RULES_VERSION = 3;
+export const FINDING_RULES_VERSION = 4;
 
 /** A rule's definition: its methodology page and the configuration version it ran under (#69). */
 function definition(id: string, config: VigilConfig): Calculation["definition"] {
@@ -594,16 +599,14 @@ const BRIDGE_PARTS: Readonly<Record<number, readonly number[]>> = {
  * profit in the cash flow statement and its difference from net profit, non-cash adjustments (D&A apart), working
  * capital (by component), cash from operations, then every reported line down to operating cash flow. The last step is
  * what the lines leave unexplained: 0 when the bridge closes, or a few TL over twelve months, where each line's prior year
- * is rounded to whole TL after the CPI factor. Only the indirect method has these rows; their numbers
- * and labels are the same in every filing of the archive.
+ * is rounded to whole TL after the CPI factor. Only the indirect method has these rows. They are matched by label: the
+ * previous year-end report can be in an older template with other row numbers (#522).
  */
 function bridgeSteps(out: TtmSteps, filing: ParsedFiling, context: FindingContext): void {
   const cells = (f: ParsedFiling | null, column: string) =>
-    new Map(
-      (f?.facts ?? [])
-        .filter((x) => x.role_code === CASH_FLOW_ROLE && x.column_class === column)
-        .map((x) => [Number(x.row_id.split("-").pop()), x]),
-    );
+    f === null
+      ? new Map<number, ParsedFinancialFact>()
+      : cashFlowByTemplateRow(f, resolveRows(f, defaultRowMaps()), column);
   const current = cells(filing, CURRENT);
   const priorYtd = cells(filing, COMPARATIVE);
   const priorFullYear = cells(context.priorYearEnd, CURRENT);

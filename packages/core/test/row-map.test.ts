@@ -99,6 +99,26 @@ describe("matching by label", () => {
     ]);
   });
 
+  test("a line filed above its place in the map does not hide the lines after it (#522)", () => {
+    // The map has share issue proceeds (166) only in the financing part; here they are filed among the operating lines.
+    const label = (row: number) => maps.byRole.get("general|520003")?.find((e) => e.row === row)?.label_tr as string;
+    expect(label(166)).toBe("Pay İhracından Kaynaklanan Nakit Girişleri");
+    const r = resolveRows(
+      {
+        facts: [
+          f("520003", 2, label(2)),
+          f("520003", 110, label(166)),
+          f("520003", 131, label(133)),
+          f("520003", 160, label(162)),
+        ],
+      },
+      maps,
+    );
+    expect(r.unknown.map((u) => u.row)).toEqual([110]);
+    expect(rowsOf(r, "capex")).toEqual(["general_role_520003-row-131"]);
+    expect(r.templateRows.get("general_role_520003-row-131")).toBe(133);
+  });
+
   test("a label no map has, and a role no map has, are reported as unknown", () => {
     const r = resolveRows(
       { facts: [f("310003", 3, "Hasılat"), f("310003", 4, "Kripto Varlık Satışları"), f("399999", 1, "Hasılat")] },
