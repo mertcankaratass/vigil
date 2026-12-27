@@ -5,6 +5,9 @@
  * Supported templates: `general` and `holding`, which share the balance sheet and cash flow layout. Other
  * templates are reported as `not_checked` with the reason; nothing is guessed.
  *
+ * Row numbers in the formulas and the check names are those of the row maps (2026/2). A filing's lines are matched to
+ * them by label, because older templates number the same lines differently (#523).
+ *
  * - `blocking`: the balance sheet balances, its profit equals the parent-company profit, and every subtotal equals
  *   the sum of its components. A filing that fails one of these produces no findings.
  * - `informational`: cash in the cash flow statement versus cash in the balance sheet (IAS 7 allows a different
@@ -15,6 +18,7 @@ import {
   BALANCE_SHEET_ROLES,
   BALANCE_SHEET_SUBTOTALS,
   CASH_FLOW_COLUMNS,
+  CASH_FLOW_DIRECT_SUBTOTALS,
   CASH_FLOW_ROLES,
   CASH_FLOW_SUBTOTALS,
   type Formula,
@@ -23,6 +27,7 @@ import {
   INCOME_STATEMENT_SUBTOTALS,
 } from "./formulas.ts";
 import type { ParsedFiling, ParsedFinancialFact } from "./parser.ts";
+import { defaultRowMaps, type RowResolution, resolveRows, type UnknownRow } from "./row-map.ts";
 import { pyRepr } from "./text.ts";
 
 export const SUPPORTED_FAMILIES = ["general", "holding"] as const;
@@ -80,10 +85,9 @@ export function difference(r: Pick<CheckResult, "left" | "right">): bigint | nul
 
 const abs = (n: bigint) => (n < 0n ? -n : n);
 
-/** (role code, row number) candidates and the label that must be on that row. */
+/** (role code, map row number) candidates and the label of that row. */
 type RowSpec = readonly [readonly (readonly [string, number])[], string];
 
-// The label guards against a template that renumbers its rows: a different label gives `not_checked`.
 const TOTAL_ASSETS: RowSpec = [[["210015", 129]], "TOPLAM VARLIKLAR"];
 const TOTAL_LIABILITIES_AND_EQUITY: RowSpec = [[["210015", 297]], "TOPLAM KAYNAKLAR"];
 const BS_NET_PROFIT: RowSpec = [[["210015", 294]], "Net Dönem Karı veya Zararı"];
@@ -112,27 +116,32 @@ const CF_CASH_BEGIN: RowSpec = [
   "DÖNEM BAŞI NAKİT VE NAKİT BENZERLERİ",
 ];
 
+/** The filing's facts by role, map row number and column. */
 type FactIndex = Map<string, ParsedFinancialFact>;
-const key = (rowId: string, column: string) => `${rowId}|${column}`;
+const key = (role: string, row: number, column: string) => `${role}|${row}|${column}`;
+const rowNumber = (rowId: string) => Number(rowId.slice(rowId.lastIndexOf("-row-") + 5));
 
-function index(facts: readonly ParsedFinancialFact[]): FactIndex {
+function index(facts: readonly ParsedFinancialFact[], resolved: RowResolution): FactIndex {
   const out: FactIndex = new Map();
-  for (const f of facts) out.set(key(f.row_id, f.column_class), f);
+  for (const f of facts) {
+    const row = resolved.templateRows.get(f.row_id);
+    if (row !== undefined) out.set(key(f.role_code, row, f.column_class), f);
+  }
   return out;
 }
 
 function find(
   facts: FactIndex,
-  family: string,
+  unknown: readonly UnknownRow[],
   spec: RowSpec,
   column: string,
 ): [ParsedFinancialFact | null, string | null] {
   const [candidates, label] = spec;
   for (const [role, row] of candidates) {
-    const fact = facts.get(key(`${family}_role_${role}-row-${row}`, column));
-    if (fact === undefined) continue;
-    if (fact.label_tr !== label) return [null, `${fact.row_id} is ${pyRepr(fact.label_tr)}, expected ${pyRepr(label)}`];
-    return [fact, null];
+    const fact = facts.get(key(role, row, column));
+    if (fact !== undefined) return [fact, null];
+    const other = unknown.find((u) => u.role_code === role && u.row === row);
+    if (other !== undefined) return [null, `${other.row_id} is ${pyRepr(other.label_tr)}, expected ${pyRepr(label)}`];
   }
   const rows = candidates.map(([role, row]) => `${role}-row-${row}`).join(", ");
   return [null, `no value for ${pyRepr(label)} (${rows}) in ${column}`];
@@ -142,14 +151,14 @@ function compare(
   name: string,
   severity: Severity,
   facts: FactIndex,
-  family: string,
+  unknown: readonly UnknownRow[],
   left: RowSpec,
   leftColumn: string,
   right: RowSpec,
   rightColumn: string,
 ): CheckResult {
-  const [lf, lReason] = find(facts, family, left, leftColumn);
-  const [rf, rReason] = find(facts, family, right, rightColumn);
+  const [lf, lReason] = find(facts, unknown, left, leftColumn);
+  const [rf, rReason] = find(facts, unknown, right, rightColumn);
   if (lf === null || rf === null) {
     return result(name, severity, "not_checked", { reason: [lReason, rReason].filter((r) => r).join("; ") });
   }
@@ -190,10 +199,9 @@ export function reconcile(filing: ParsedFiling): CheckResult[] {
     const reason = `template ${pyRepr(filing.template_family)} is not supported yet`;
     return CHECKS.map(([name, severity]) => result(name, severity, "not_checked", { reason }));
   }
-  const facts = index(filing.facts);
-  return CHECKS.map(([name, severity, l, lc, r, rc]) =>
-    compare(name, severity, facts, filing.template_family, l, lc, r, rc),
-  );
+  const resolved = resolveRows(filing, defaultRowMaps());
+  const facts = index(filing.facts, resolved);
+  return CHECKS.map(([name, severity, l, lc, r, rc]) => compare(name, severity, facts, resolved.unknown, l, lc, r, rc));
 }
 
 /** Blocking checks that failed. A filing with any of these produces no findings. */
@@ -227,7 +235,15 @@ export function balanceSheetSubtotals(filing: ParsedFiling): CheckResult[] {
 
 /** Recompute each cash flow statement subtotal from its components, per column (#17). */
 export function cashFlowSubtotals(filing: ParsedFiling): CheckResult[] {
-  return subtotals(filing, "cash_flow", SUPPORTED_FAMILIES, CASH_FLOW_ROLES, CASH_FLOW_COLUMNS, CASH_FLOW_SUBTOTALS);
+  const direct = !filing.role_codes.includes("520003") && filing.role_codes.includes("510011");
+  return subtotals(
+    filing,
+    "cash_flow",
+    SUPPORTED_FAMILIES,
+    CASH_FLOW_ROLES,
+    CASH_FLOW_COLUMNS,
+    direct ? CASH_FLOW_DIRECT_SUBTOTALS : CASH_FLOW_SUBTOTALS,
+  );
 }
 
 /**
@@ -237,6 +253,8 @@ export function cashFlowSubtotals(filing: ParsedFiling): CheckResult[] {
  * - Each component may be rounded by one reporting unit, so the tolerance is the number of components.
  * - A group total left empty while its components are filled still counts in the group above it: its value is then
  *   the sum of its own components (a company may fill a breakdown without the total).
+ * - A difference is a failure only when every line among the components is known. A line the row maps do not know may be
+ *   the missing amount: then the check is `not_checked` (#523).
  */
 function subtotals(
   filing: ParsedFiling,
@@ -252,18 +270,23 @@ function subtotals(
     const reason = `${statement} subtotals are defined for ${families.join("/")} (${roles.join(", ")})`;
     return [result(`${statement}_subtotals`, "blocking", "not_checked", { reason })];
   }
-  const facts = index(filing.facts.filter((f) => f.role_code === role));
-  if (facts.size === 0) {
+  const own = filing.facts.filter((f) => f.role_code === role);
+  const resolved = resolveRows({ facts: own }, defaultRowMaps());
+  const facts = index(own, resolved);
+  if (own.length === 0) {
     const reason = `no ${statement.replaceAll("_", " ")} values were parsed for ${role}`;
     return [result(`${statement}_subtotals`, "blocking", "not_checked", { reason })];
   }
 
-  const rowId = (n: number) => `${family}_role_${role}-row-${n}`;
+  const at = (n: number, column: string) => facts.get(key(role, n, column));
+  // The filing's own row ids; a line it does not have is named by its map number.
+  const ids = new Map([...facts.values()].map((f) => [resolved.templateRows.get(f.row_id) as number, f.row_id]));
+  const rowId = (n: number) => ids.get(n) ?? `${family}_role_${role}-row-${n}`;
   const groups = new Map<number, readonly number[]>();
   for (const [total, , parts] of formulas) if (!groups.has(total)) groups.set(total, parts);
 
   const value = (n: number, column: string): bigint | null => {
-    const fact = facts.get(key(rowId(n), column));
+    const fact = at(n, column);
     if (fact !== undefined) return fact.raw_value;
     const parts = groups.get(n);
     if (parts === undefined) return null;
@@ -271,8 +294,25 @@ function subtotals(
     return values.length > 0 ? values.reduce((a, b) => a + b, 0n) : null;
   };
 
+  // Lines the maps do not know, with the map row of the known line before them: which formula they may belong to.
+  const known = [...resolved.templateRows]
+    .map(([id, row]) => [rowNumber(id), row] as const)
+    .sort((a, b) => a[0] - b[0]);
+  const unknown = resolved.unknown.map((u): [UnknownRow, number] => [
+    u,
+    known.filter(([n]) => n < u.row).at(-1)?.[1] ?? 0,
+  ]);
+  const unknownAmong = (totalRow: number, parts: readonly number[], column: string) => {
+    const rows = [totalRow, ...parts, ...parts.flatMap((p) => groups.get(p) ?? [])];
+    const [first, last] = [Math.min(...rows), Math.max(...rows)];
+    return unknown.find(
+      ([u, after]) =>
+        after >= first && after <= last && own.some((f) => f.row_id === u.row_id && f.column_class === column),
+    )?.[0];
+  };
+
   const results: CheckResult[] = [];
-  for (const [totalRow, label, parts] of formulas) {
+  for (const [totalRow, , parts] of formulas) {
     const name = `${statement}_row_${totalRow}_equals_rows_${parts.join("+")}`;
     for (const column of columns) {
       const components = new Map<number, bigint>();
@@ -280,7 +320,7 @@ function subtotals(
         const v = value(p, column);
         if (v !== null && !components.has(p)) components.set(p, v);
       }
-      const total = facts.get(key(rowId(totalRow), column));
+      const total = at(totalRow, column);
       const source = `${rowId(totalRow)} ${column}`;
       if (components.size === 0) {
         if (total !== undefined) {
@@ -298,16 +338,18 @@ function subtotals(
         results.push(result(name, "blocking", "not_checked", { left_source: source, reason }));
         continue;
       }
-      if (total.label_tr !== label) {
-        const reason = `${total.row_id} is ${pyRepr(total.label_tr)}, expected ${pyRepr(label)}`;
-        results.push(result(name, "blocking", "not_checked", { left_source: source, reason }));
-        continue;
-      }
       const sum = [...components.values()].reduce((a, b) => a + b, 0n);
       // One unit per component of the formula, reported or not.
       const tolerance = ROUNDING_TOLERANCE * BigInt(parts.length);
+      const passes = abs(total.raw_value - sum) <= tolerance;
+      const stranger = passes ? undefined : unknownAmong(totalRow, parts, column);
+      if (stranger !== undefined) {
+        const reason = `${source}: ${stranger.row_id} (${pyRepr(stranger.label_tr)}) is not in the row maps`;
+        results.push(result(name, "blocking", "not_checked", { left_source: source, reason }));
+        continue;
+      }
       results.push(
-        result(name, "blocking", abs(total.raw_value - sum) <= tolerance ? "pass" : "fail", {
+        result(name, "blocking", passes ? "pass" : "fail", {
           left: total.raw_value,
           right: sum,
           left_source: source,

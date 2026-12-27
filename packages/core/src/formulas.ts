@@ -1,6 +1,8 @@
 // Subtotal formulas: total row, the label that must be on that row, and its component rows.
 // Carried over unchanged from the Python implementation in the TypeScript port (decision 0010).
 // Each formula held in every 2026/2 filing that reports its components (#15, #16, #17).
+// The numbers are those of the row maps (2026/2). Older templates number some lines differently, so a filing's lines
+// are matched to them by label (#523).
 
 /** [total row, expected label, component rows] */
 export type Formula = readonly [number, string, readonly number[]];
@@ -122,7 +124,7 @@ export const BALANCE_SHEET_SUBTOTALS: readonly Formula[] = [
   [297, "TOPLAM KAYNAKLAR", [242, 296]],
 ];
 
-export const CASH_FLOW_ROLES = ["520003"] as const;
+export const CASH_FLOW_ROLES = ["520003", "510011"] as const;
 export const CASH_FLOW_COLUMNS = ["col-order-class-4", "col-order-class-5"] as const;
 // Cash flow statement (#17), indirect method (520003, general and holding templates). Row 53 (disposals of
 // non-current assets) covers rows 54-58 only; rows 59-61 (disposals of assets held for sale, associates,
@@ -203,4 +205,50 @@ export const CASH_FLOW_SUBTOTALS: readonly Formula[] = [
   ],
   [206, "NAKİT VE NAKİT BENZERLERİNDEKİ NET ARTIŞ (AZALIŞ)", [204, 205]],
   [209, "DÖNEM SONU NAKİT VE NAKİT BENZERLERİ", [206, 207, 208]],
+];
+
+// Cash flow statement, direct method (510011, general template, #523): cash receipts (3) and payments (11) instead of
+// profit and its adjustments; the investing and financing parts are those of the indirect method.
+export const CASH_FLOW_DIRECT_SUBTOTALS: readonly Formula[] = [
+  [2, "İŞLETME FAALİYETLERİNDEN NAKİT AKIŞLARI", [21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31]],
+  [3, "İşletme Faaliyetlerinden Kaynaklanan Nakit Girişi Sınıfları", [4, 5, 6, 7, 8, 9, 10]],
+  [11, "İşletme Faaliyetlerinden Nakit Çıkışları", [12, 13, 14, 15, 16, 17, 18, 19, 20]],
+  [21, "Faaliyetlerden Net Nakit Akışları", [3, 11]],
+  [
+    32,
+    "YATIRIM FAALİYETLERİNDEN KAYNAKLANAN NAKİT AKIŞLARI",
+    [
+      33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 45, 48, 49, 50, 51, 52, 53, 54, 55, 56, 59, 62, 63, 64, 65, 66, 67, 68,
+      69, 70, 71, 72, 73,
+    ],
+  ],
+  [42, "Maddi ve Maddi Olmayan Duran Varlıkların Satışından Kaynaklanan Nakit Girişleri", [43, 44]],
+  [45, "Maddi ve Maddi Olmayan Duran Varlıkların Alımından Kaynaklanan Nakit Çıkışları", [46, 47]],
+  [56, "Verilen Nakit Avans ve Borçlar", [57, 58]],
+  [59, "Verilen Nakit Avans ve Borçlardan Geri Ödemeler", [60, 61]],
+  [
+    74,
+    "FİNANSMAN FAALİYETLERİNDEN NAKİT AKIŞLARI",
+    [75, 76, 77, 80, 81, 85, 89, 90, 95, 100, 101, 102, 103, 104, 105, 106, 107, 108, 109, 110, 111, 112, 113, 114],
+  ],
+  [77, "Pay ve Diğer Özkaynağa Dayalı Araçların İhracından Kaynaklanan Nakit Girişleri", [78, 79]],
+  [
+    81,
+    "İşletmenin Kendi Paylarını ve Diğer Özkaynağa Dayalı Araçlarını Almasıyla İlgili Nakit Çıkışları",
+    [82, 83, 84],
+  ],
+  [
+    85,
+    "İşletmenin Kendi Paylarını ve Diğer Özkaynağa Dayalı Araçlarını Satmasından Kaynaklanan Nakit Girişleri",
+    [86, 87, 88],
+  ],
+  [90, "Borçlanmadan Kaynaklanan Nakit Girişleri", [91, 92, 93, 94]],
+  [95, "Borç Ödemelerine İlişkin Nakit Çıkışları", [96, 97, 98, 99]],
+  [
+    116,
+    "YABANCI PARA ÇEVRİM FARKLARININ ETKİSİNDEN ÖNCE NAKİT VE NAKİT BENZERLERİNDEKİ NET ARTIŞ (AZALIŞ)",
+    [2, 32, 74, 115],
+  ],
+  [118, "NAKİT VE NAKİT BENZERLERİNDEKİ NET ARTIŞ (AZALIŞ)", [116, 117]],
+  [121, "DÖNEM SONU NAKİT VE NAKİT BENZERLERİ", [118, 119, 120]],
 ];

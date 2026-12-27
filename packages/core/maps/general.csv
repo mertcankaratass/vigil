@@ -350,22 +350,59 @@ general,310000,INCOME_STATEMENT,profit_or_loss,62,Ana Ortaklık Payları,net_pro
 general,310002,INCOME_STATEMENT,profit_or_loss,3,Hasılat,revenue,1
 general,310002,INCOME_STATEMENT,profit_or_loss,4,Satışların Maliyeti,cost_of_sales,1
 general,310002,INCOME_STATEMENT,profit_or_loss,5,TİCARİ FAALİYETLERDEN BRÜT KAR (ZARAR),gross_profit_commercial,1
+general,310002,INCOME_STATEMENT,profit_or_loss,6,Finans Sektörü Faaliyetleri Hasılatı,finance_sector_revenue,0
+general,310002,INCOME_STATEMENT,profit_or_loss,7,"Ücret, Prim, Komisyon ve Diğer Hizmet Gelirleri",-,0
+general,310002,INCOME_STATEMENT,profit_or_loss,8,Kambiyo Gelirleri,-,0
+general,310002,INCOME_STATEMENT,profit_or_loss,9,Faiz Gelirleri,-,0
+general,310002,INCOME_STATEMENT,profit_or_loss,10,Kar Payı Gelirleri,-,0
+general,310002,INCOME_STATEMENT,profit_or_loss,11,Türev Finansal İşlemlerden Kazanç,-,0
+general,310002,INCOME_STATEMENT,profit_or_loss,12,Portföy İşletmeciliği Faaliyetinden Elde Edilen Gelir,-,0
+general,310002,INCOME_STATEMENT,profit_or_loss,13,Sigortacılık Hizmetlerinden Elde Edilen Gelir,-,0
+general,310002,INCOME_STATEMENT,profit_or_loss,14,Emeklilik Hizmetlerinden Elde Edilen Gelir,-,0
+general,310002,INCOME_STATEMENT,profit_or_loss,15,Finansal Varlık ve Yükümlülüklere İlişkin Gerçekleşmemiş Karlar,-,0
+general,310002,INCOME_STATEMENT,profit_or_loss,16,Finans Sektörü Faaliyetlerinden Diğer Gelirler,-,0
+general,310002,INCOME_STATEMENT,profit_or_loss,17,Finans Sektörü Faaliyetleri Maliyeti,finance_sector_cost,0
+general,310002,INCOME_STATEMENT,profit_or_loss,18,"Ücret, Prim, Komisyon ve Diğer Hizmet Giderleri",-,0
+general,310002,INCOME_STATEMENT,profit_or_loss,19,Kambiyo Giderleri,-,0
+general,310002,INCOME_STATEMENT,profit_or_loss,20,Faiz Giderleri,-,0
+general,310002,INCOME_STATEMENT,profit_or_loss,21,Kar Payı Giderleri,-,0
+general,310002,INCOME_STATEMENT,profit_or_loss,22,Karşılık Giderleri,-,0
+general,310002,INCOME_STATEMENT,profit_or_loss,23,Türev Finansal İşlemlerden Zarar,-,0
+general,310002,INCOME_STATEMENT,profit_or_loss,24,Portföy İşletmeciliği Faaliyetinden Kaynaklanan Giderler,-,0
+general,310002,INCOME_STATEMENT,profit_or_loss,25,Sigortacılık Hizmetlerinden Kaynaklanan Giderler,-,0
+general,310002,INCOME_STATEMENT,profit_or_loss,26,Emeklilik Hizmetlerinden Kaynaklanan Giderler,-,0
+general,310002,INCOME_STATEMENT,profit_or_loss,27,Finansal Varlık ve Yükümlülüklere İlişkin Gerçekleşmemiş Zararlar,-,0
+general,310002,INCOME_STATEMENT,profit_or_loss,28,Finans Sektörü Faaliyetlerinden Diğer Giderler,-,0
+general,310002,INCOME_STATEMENT,profit_or_loss,29,FİNANS SEKTÖRÜ FAALİYETLERİNDEN BRÜT KAR (ZARAR),gross_profit_finance_sector,0
+general,310002,INCOME_STATEMENT,profit_or_loss,30,Canlı Varlıklar Gerçeğe Uygun Değer Farkları,-,0
 general,310002,INCOME_STATEMENT,profit_or_loss,31,BRÜT KAR (ZARAR),gross_profit,1
 general,310002,INCOME_STATEMENT,profit_or_loss,32,Genel Yönetim Giderleri,general_admin_expenses,1
 general,310002,INCOME_STATEMENT,profit_or_loss,33,Pazarlama Giderleri,marketing_expenses,1
 general,310002,INCOME_STATEMENT,profit_or_loss,34,Araştırma ve Geliştirme Giderleri,rnd_expenses,1
 general,310002,INCOME_STATEMENT,profit_or_loss,35,Esas Faaliyetlerden Diğer Gelirler,other_operating_income,1
 general,310002,INCOME_STATEMENT,profit_or_loss,36,Esas Faaliyetlerden Diğer Giderler,other_operating_expenses,1
+general,310002,INCOME_STATEMENT,profit_or_loss,37,Diğer Kazançlar (Kayıplar),-,0
 general,310002,INCOME_STATEMENT,profit_or_loss,38,ESAS FAALİYET KARI (ZARARI),operating_profit,1
+general,310002,INCOME_STATEMENT,profit_or_loss,39,Ödenecek Kar Paylarının Defter Değeri ile Dağıtılan Nakit Dışı Varlıkların Değeri Arasındaki Fark,-,0
+general,310002,INCOME_STATEMENT,profit_or_loss,40,İtfa Edilmiş Maliyetinden Ölçülen Finansal Varlıkların Finansal Tablo Dışı Bırakılmasından Kaynaklanan Kazançlar (Kayıplar),-,0
 general,310002,INCOME_STATEMENT,profit_or_loss,41,Yatırım Faaliyetlerinden Gelirler,investment_income,1
+general,310002,INCOME_STATEMENT,profit_or_loss,42,Yatırım Faaliyetlerinden Giderler,investment_expenses,0
+general,310002,INCOME_STATEMENT,profit_or_loss,43,TFRS 9 Uyarınca Belirlenen Değer Düşüklüğü Kazançları (Zararları) ve Değer Düşüklüğü Zararlarının İptalleri,-,0
+general,310002,INCOME_STATEMENT,profit_or_loss,44,Özkaynak Yöntemiyle Değerlenen Yatırımların Karlarından (Zararlarından) Paylar,equity_method_profit_share,0
+general,310002,INCOME_STATEMENT,profit_or_loss,45,"İştirakler, Müşterek Kontrol Edilen İşletmeler ve Bağlı Ortaklıklardan Diğer Gelirler (Giderler)",-,0
+general,310002,INCOME_STATEMENT,profit_or_loss,46,İtfa Edilmiş Maliyetinden Ölçülen Finansal Varlıkların Gerçeğe Uygun Değer Farkı Kar veya Zarara Yansıtılan Olarak Sınıflandırılmasından Kazançlar (Kayıplar),-,0
+general,310002,INCOME_STATEMENT,profit_or_loss,47,Gerçeğe Uygun Değer Farkı Diğer Kapsamlı Gelire Yansıtılan Finansal Varlıkların Gerçeğe Uygun Değer Farkı Kar veya Zarara Yansıtılan Olarak Sınıflandırılmasından Kazançlar (Kayıplar),-,0
+general,310002,INCOME_STATEMENT,profit_or_loss,48,Risk Pozisyonlarını Netleştiren Kalemler Grubuna Yönelik Finansal Riskten Korunma Kazançları (Kayıpları),-,0
 general,310002,INCOME_STATEMENT,profit_or_loss,49,FİNANSMAN GELİRİ (GİDERİ) ÖNCESİ FAALİYET KARI (ZARARI),operating_profit_before_finance,1
 general,310002,INCOME_STATEMENT,profit_or_loss,50,Finansman Gelirleri,finance_income,1
 general,310002,INCOME_STATEMENT,profit_or_loss,51,Finansman Giderleri,finance_expenses,1
 general,310002,INCOME_STATEMENT,profit_or_loss,52,Net Parasal Pozisyon Kazançları (Kayıpları),net_monetary_position_gain,1
 general,310002,INCOME_STATEMENT,profit_or_loss,53,SÜRDÜRÜLEN FAALİYETLER VERGİ ÖNCESİ KARI (ZARARI),profit_before_tax,1
 general,310002,INCOME_STATEMENT,profit_or_loss,54,Sürdürülen Faaliyetler Vergi (Gideri) Geliri,tax_expense,1
+general,310002,INCOME_STATEMENT,profit_or_loss,55,Dönem Vergi (Gideri) Geliri,current_tax_expense,0
 general,310002,INCOME_STATEMENT,profit_or_loss,56,Ertelenmiş Vergi (Gideri) Geliri,deferred_tax_expense,1
 general,310002,INCOME_STATEMENT,profit_or_loss,57,SÜRDÜRÜLEN FAALİYETLER DÖNEM KARI (ZARARI),profit_continuing,1
+general,310002,INCOME_STATEMENT,profit_or_loss,58,DURDURULAN FAALİYETLER DÖNEM KARI (ZARARI),profit_discontinued,0
 general,310002,INCOME_STATEMENT,profit_or_loss,59,DÖNEM KARI (ZARARI),net_profit,1
 general,310002,INCOME_STATEMENT,profit_or_loss,61,Kontrol Gücü Olmayan Paylar,net_profit_nci,1
 general,310002,INCOME_STATEMENT,profit_or_loss,62,Ana Ortaklık Payları,net_profit_parent,1

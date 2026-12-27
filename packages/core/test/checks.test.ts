@@ -4,15 +4,14 @@
  */
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
+import { basename } from "node:path";
 import {
-  BALANCE_SHEET_SUBTOTALS,
   balanceSheetSubtotals,
   blockingFailures,
-  CASH_FLOW_SUBTOTALS,
   type CheckResult,
   cashFlowSubtotals,
+  defaultRowMaps,
   difference,
-  INCOME_STATEMENT_SUBTOTALS,
   incomeStatementSubtotals,
   type ParsedFiling,
   parseKapXls,
@@ -93,11 +92,12 @@ describe("reconciliation", () => {
 
 // --- subtotals -----------------------------------------------------------------------------------------------------
 
-const labelsOf = (formulas: readonly (readonly [number, string, readonly number[]])[]) =>
-  new Map(formulas.map(([row, label]) => [row, label]));
-const IS_LABELS = labelsOf(INCOME_STATEMENT_SUBTOTALS);
-const BS_LABELS = labelsOf(BALANCE_SHEET_SUBTOTALS);
-const CF_LABELS = labelsOf(CASH_FLOW_SUBTOTALS);
+/** The real labels of a statement, from the row maps: a filing's lines are found by label (#523). */
+const labelsOf = (role: string) =>
+  new Map(defaultRowMaps().entries.flatMap((e) => (e.role_code === role ? [[e.row, e.label_tr] as const] : [])));
+const IS_LABELS = labelsOf("310003");
+const BS_LABELS = labelsOf("210015");
+const CF_LABELS = labelsOf("520003");
 const COL = "col-order-class-4";
 
 function makeFiling(
@@ -325,4 +325,105 @@ test.skipIf(katmr === null)("KATMR subtotals pass (raw file)", () => {
   expect(new Set(results.map((r) => r.status))).toEqual(new Set(["pass"]));
   expect(balanceSheetSubtotals(f).filter((r) => r.status === "fail")).toEqual([]);
   expect(cashFlowSubtotals(f).filter((r) => r.status === "fail")).toEqual([]);
+});
+
+describe("lines are found by label, not by number (#523)", () => {
+  /** The same statement in a template that numbers the lines from `from` on one lower, as 2023/4 does. */
+  const renumbered = (f: ParsedFiling, from: number): ParsedFiling => ({
+    ...f,
+    facts: f.facts.map((x) => ({
+      ...x,
+      row_id: x.row_id.replace(/\d+$/, (n) => String(Number(n) >= from ? Number(n) - 1 : Number(n))),
+    })),
+  });
+
+  test("an older numbering gives the same results, with the filing's own rows as sources", () => {
+    const now = cashFlowSubtotals(cashFlow(CASH_FLOW));
+    const old = cashFlowSubtotals(renumbered(cashFlow(CASH_FLOW), 63));
+    expect(old.map((r) => [r.name, r.status, r.left, r.right])).toEqual(
+      now.map((r) => [r.name, r.status, r.left, r.right]),
+    );
+    const cash = byName(old)["cash_flow_row_102_equals_rows_3+6+65"] as CheckResult;
+    expect([cash.left_source, cash.right_source]).toEqual([
+      "general_role_520003-row-101 col-order-class-4",
+      "general_role_520003-row-3, general_role_520003-row-6, general_role_520003-row-64",
+    ]);
+  });
+
+  test("a difference with an unknown line among the components is not checked, and the reason names the line", () => {
+    const f = cashFlow({ ...CASH_FLOW, 2: 1140, 117: 1000, 204: 1060, 206: 1055, 209: 1155 });
+    const facts = f.facts.map((x) =>
+      x.row_id.endsWith("-row-117") ? { ...x, label_tr: "Kripto Varlık Girişleri" } : x,
+    );
+    const results = cashFlowSubtotals({ ...f, facts });
+    expect(results.filter((r) => r.status === "fail")).toEqual([]);
+    const total = results.find((r) => r.name.startsWith("cash_flow_row_2_")) as CheckResult;
+    expect(total.status).toBe("not_checked");
+    expect(total.reason).toContain("Kripto Varlık Girişleri");
+  });
+
+  test("an unknown line elsewhere does not hide a real difference", () => {
+    const f = cashFlow({ ...CASH_FLOW, 117: 10, 209: 160 });
+    const facts = f.facts.map((x) =>
+      x.row_id.endsWith("-row-117") ? { ...x, label_tr: "Kripto Varlık Girişleri" } : x,
+    );
+    const failed = cashFlowSubtotals({ ...f, facts }).filter((r) => r.status === "fail");
+    expect(failed.map((r) => r.name)).toEqual(["cash_flow_row_209_equals_rows_206+207+208"]);
+  });
+});
+
+// Direct method: receipts 500, payments −380 and −20, taxes −10; capital expenditure −50; loans 30; opening cash 100.
+const DIRECT: Record<number, number> = {
+  4: 500,
+  3: 500,
+  12: -380,
+  15: -20,
+  11: -400,
+  21: 100,
+  28: -10,
+  2: 90,
+  46: -50,
+  45: -50,
+  32: -50,
+  91: 30,
+  90: 30,
+  74: 30,
+  116: 70,
+  118: 70,
+  119: 100,
+  121: 170,
+};
+
+describe("cash flow subtotals, direct method (#523)", () => {
+  const direct = (values: Record<number, number>) => makeFiling(values, "general", "510011", labelsOf("510011"));
+
+  test("a consistent statement passes, down to closing cash", () => {
+    const results = cashFlowSubtotals(direct(DIRECT));
+    expect(new Set(results.map((r) => r.status))).toEqual(new Set(["pass"]));
+    expect(results.map((r) => r.name)).toContain("cash_flow_row_21_equals_rows_3+11");
+    expect(results.map((r) => r.name)).toContain("cash_flow_row_121_equals_rows_118+119+120");
+  });
+
+  test("a mismatch fails", () => {
+    const failed = cashFlowSubtotals(direct({ ...DIRECT, 12: -370 })).filter((r) => r.status === "fail");
+    expect(failed.map((r) => [r.name.slice(0, 16), difference(r)])).toEqual([["cash_flow_row_11", -10n]]);
+  });
+});
+
+const OLD = [rawFile("2023_4", "KATMR_1288602_2023_4.xls"), rawFile("2024_1", "FROTO_1289787_2024_1.xls")];
+
+/**
+ * KATMR 2023/4 (1288602), read by hand: operating cash flow (row 2) and cash from operations (row 101 there, 102 today) are both
+ * 160,994,627, and row 102 of that template is `Ödenen Temettüler`.
+ */
+describe.skipIf(OLD.some((p) => p === null))("older templates (raw files)", () => {
+  test("no subtotal fails in 2023/4 or 2024/1, and the cash flow statement is checked", () => {
+    for (const path of OLD as string[]) {
+      const f = parseKapXls(readFileSync(path), basename(path));
+      const results = [...incomeStatementSubtotals(f), ...balanceSheetSubtotals(f), ...cashFlowSubtotals(f)];
+      expect(results.filter((r) => r.status === "fail")).toEqual([]);
+      const operating = results.filter((r) => r.name.startsWith("cash_flow_row_2_") && r.status === "pass");
+      expect(operating.length).toBe(2);
+    }
+  });
 });

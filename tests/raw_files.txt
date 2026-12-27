@@ -56,3 +56,6 @@
 # packages/core/test/s1-first-quarter.test.ts (#524)
 2026_1/ALKIM_1605187_2026_1.xls
 2026_1/KATMR_1605154_2026_1.xls
+
+# packages/core/test/checks.test.ts (#523); 2024/1 uses the FROTO report above
+2023_4/KATMR_1288602_2023_4.xls
