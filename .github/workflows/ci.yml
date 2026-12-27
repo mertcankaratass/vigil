@@ -83,7 +83,7 @@ jobs:
         run: docker build -f apps/web/Dockerfile -t vigil-web .
       - name: Both images become healthy
         run: |
-          docker run -d --name server -e VIGIL_DATA_DIR=/data vigil-server
+          docker run -d --name server -e VIGIL_DATA_DIR=/data -v vigil-data:/data vigil-server
           docker run -d --name web vigil-web
           for c in server web; do
             for i in $(seq 1 30); do
@@ -94,3 +94,30 @@ jobs:
             echo "$c: $s"
             [ "$s" = healthy ] || { docker logs $c; exit 1; }
           done
+      # A power loss or `docker kill` leaves the archive's lock file behind, and the next server has the same process id
+      # (#525). It must start again by itself, both as the same container and as a new one on the same volume.
+      - name: The server starts again after it was killed
+        run: |
+          healthy() {
+            for i in $(seq 1 30); do
+              s=$(docker inspect -f '{{.State.Health.Status}}' "$1")
+              [ "$s" = healthy ] && { echo "$1: healthy"; return; }
+              sleep 2
+            done
+            echo "$1: $s"; docker logs "$1"; exit 1
+          }
+          locked() { docker run --rm -v vigil-data:/data --entrypoint ls vigil-server /data | grep -q 'vigil.zova.lock$'; }
+          docker kill server
+          locked
+          docker start server
+          healthy server
+          # While it runs, a second server on the same volume is refused.
+          if timeout 60 docker run --rm --name second -e VIGIL_DATA_DIR=/data -v vigil-data:/data vigil-server > second.log 2>&1; then
+            echo "a second server started on the same volume"; exit 1
+          fi
+          grep "in use by another Vigil process" second.log
+          docker kill server
+          docker rm server
+          locked
+          docker run -d --name server -e VIGIL_DATA_DIR=/data -v vigil-data:/data vigil-server
+          healthy server

@@ -9,6 +9,7 @@ import { migrateStore, STORE_MIGRATIONS, storeSchemaVersion } from "../src/store
 import {
   backupPath,
   type FormatUpgrade,
+  lockStoreFile,
   memoryStore,
   migratingPath,
   openStore,
@@ -54,12 +55,59 @@ describe("openStore", () => {
     openStore(dir).close(); // released on close
   });
 
-  test("a lock left by a dead process is taken over", () => {
-    writeFileSync(join(dir, `${STORE_FILE}.lock`), "999999999");
+  // In a container every server is process 1, so a lock left behind can hold our own id (#525).
+  test.each([
+    ["a process that is gone", "999999999"],
+    ["our own id", String(process.pid)],
+    ["nothing", ""],
+  ])("a lock left behind is taken over: %s", (_name, pid) => {
+    writeFileSync(join(dir, `${STORE_FILE}.lock`), pid);
+    writeFileSync(join(dir, `${STORE_FILE}.lock.db`), "");
     const store = openStore(dir);
     expect(readFileSync(join(dir, `${STORE_FILE}.lock`), "utf8")).toBe(String(process.pid));
     store.close();
-    expect(existsSync(join(dir, `${STORE_FILE}.lock`))).toBe(false);
+    expect(readdirSync(dir)).toEqual([STORE_FILE]);
+  });
+
+  test("the lock is not lost to the garbage collector", async () => {
+    const store = openStore(dir);
+    for (let i = 0; i < 3; i++) {
+      Bun.gc(true);
+      await Bun.sleep(10);
+    }
+    expect(() => openStore(dir)).toThrow(/in use/);
+    store.close();
+  });
+
+  test("another process holds the store until it is killed; nothing has to be cleaned up", async () => {
+    const script = join(dir, "hold.ts");
+    writeFileSync(
+      script,
+      `import { openStore } from ${JSON.stringify(join(import.meta.dir, "..", "src", "zova.ts"))};
+const dir = process.argv[2] as string;
+openStore(dir);
+// A refused second open in the same process must not drop the lock (on Linux, closing any handle to the file does).
+let refused = false;
+try {
+  openStore(dir);
+} catch {
+  refused = true;
+}
+console.log(refused ? "held" : "opened twice");
+setInterval(() => {}, 1000);
+`,
+    );
+    const child = Bun.spawn([process.execPath, script, dir], { stdout: "pipe", stderr: "inherit" });
+    try {
+      const { value } = await child.stdout.getReader().read();
+      expect(new TextDecoder().decode(value).trim()).toBe("held");
+      expect(() => openStore(dir)).toThrow(new RegExp(`in use by another Vigil process \\(pid ${child.pid}\\)`));
+    } finally {
+      child.kill("SIGKILL");
+      await child.exited;
+    }
+    expect(existsSync(join(dir, `${STORE_FILE}.lock`))).toBe(true); // left behind
+    openStore(dir).close();
   });
 
   test("a file that is not Zova is refused and the lock released", () => {
@@ -242,9 +290,9 @@ describe("format upgrade (#181)", () => {
 
   test("an upgrade is refused while another process holds the store", () => {
     copyFileSync(OLD, storeFile());
-    writeFileSync(join(dir, `${STORE_FILE}.lock`), String(process.pid));
+    const release = lockStoreFile(storeFile());
     expect(failure(() => openStore(dir)).kind).toBe("locked");
     expect(probeFormat(storeFile()).formatVersion).toBe(11);
-    rmSync(join(dir, `${STORE_FILE}.lock`));
+    release();
   });
 });

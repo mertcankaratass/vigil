@@ -2,20 +2,20 @@
  * The Zova archive (#175, decision 0009): raw KAP files, collector state and app events.
  * This is the only module that imports `zova-js`; the rest of the server uses the typed functions here.
  *
- * Zova allows the same file to be opened twice, so `openStore` takes a lock file next to it: a second Vigil
- * process on the same data folder is refused instead of writing next to the first.
+ * Zova allows the same file to be opened twice, so `openStore` takes a lock next to it: a second Vigil process on the
+ * same data folder is refused instead of writing next to the first.
  */
+import { Database as LockDatabase } from "bun:sqlite";
 import { createHash } from "node:crypto";
 import {
-  closeSync,
   copyFileSync,
   existsSync,
   mkdirSync,
-  openSync,
   readFileSync,
   renameSync,
   rmSync,
-  writeSync,
+  statSync,
+  writeFileSync,
 } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import {
@@ -72,34 +72,62 @@ export interface Store {
   close(): void;
 }
 
-function isProcessAlive(pid: number): boolean {
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch (e) {
-    return (e as NodeJS.ErrnoException).code === "EPERM";
-  }
-}
+/** The locks this process holds. Without a reference, the garbage collector closes the connection and drops the lock. */
+const heldLocks = new Set<LockDatabase>();
 
-/** Take `{path}.lock`, holding our pid. A lock left by a dead process is taken over. */
-function takeLock(path: string): string {
-  const lock = `${path}.lock`;
-  for (let attempt = 0; attempt < 2; attempt++) {
-    try {
-      const fd = openSync(lock, "wx");
-      writeSync(fd, String(process.pid));
-      closeSync(fd);
-      return lock;
-    } catch (e) {
-      if ((e as NodeJS.ErrnoException).code !== "EEXIST") throw e;
-      const pid = Number(readFileSync(lock, "utf8").trim());
-      if (Number.isInteger(pid) && pid > 0 && isProcessAlive(pid)) {
-        throw new StoreError("locked", `${path} is in use by another Vigil process (pid ${pid}); close it first`, path);
-      }
-      rmSync(lock, { force: true }); // stale: its process is gone
-    }
+const remove = (file: string) => {
+  try {
+    rmSync(file, { force: true });
+  } catch {
+    // Windows does not delete an open file: it is still ours, or another process has just taken it.
   }
-  throw new StoreError("locked", `could not take the lock ${lock}`, path);
+};
+
+/**
+ * Lock the archive at `path` for this process; returns how to release it.
+ *
+ * The lock is SQLite's exclusive lock on `{path}.lock.db`: the operating system drops it when the process ends, however
+ * it ends. A process id in a file cannot tell a lock left behind from one in use, because in a container the server is
+ * always process 1 (#525). Two containers on one volume see each other's lock, since they share the kernel.
+ * `{path}.lock` holds our process id, only to name the holder in the message.
+ */
+function takeLock(path: string): () => void {
+  const lock = `${path}.lock`;
+  const guard = `${path}.lock.db`;
+  const fileId = () => statSync(guard, { bigint: true, throwIfNoEntry: false })?.ino;
+  for (let attempt = 0; attempt < 5; attempt++) {
+    // Only SQLite may open this file: on Linux a process loses its lock when it closes any other handle to the file.
+    if (fileId() === undefined) new LockDatabase(guard, { create: true }).close();
+    const before = fileId();
+    const db = new LockDatabase(guard);
+    try {
+      db.run("PRAGMA busy_timeout = 0");
+      db.run("PRAGMA journal_mode = MEMORY"); // no journal file next to it
+      db.run("BEGIN EXCLUSIVE");
+    } catch (e) {
+      db.close();
+      if ((e as { code?: string }).code !== "SQLITE_BUSY") throw e;
+      const pid = existsSync(lock) ? readFileSync(lock, "utf8").trim() : "";
+      const holder = pid === "" ? "" : ` (pid ${pid})`;
+      throw new StoreError("locked", `${path} is in use by another Vigil process${holder}; close it first`, path);
+    }
+    // A holder that was just ending may have deleted the file after we opened it: then ours locks nothing.
+    if (before === undefined || fileId() !== before) {
+      db.close();
+      continue;
+    }
+    heldLocks.add(db);
+    writeFileSync(lock, String(process.pid));
+    return () => {
+      if (!heldLocks.delete(db)) return;
+      // Delete before unlocking, so that a process that takes the lock next never has its file deleted.
+      remove(lock);
+      remove(guard);
+      db.close();
+      if (process.platform === "win32") remove(guard);
+    };
+  }
+  throw new StoreError("locked", `could not take the lock ${guard}`, path);
 }
 
 /**
@@ -107,8 +135,7 @@ function takeLock(path: string): string {
  * (backup, restore); `openStore` with `lockHeld` then opens it under the same lock.
  */
 export function lockStoreFile(path: string): () => void {
-  const lock = takeLock(path);
-  return () => rmSync(lock, { force: true });
+  return takeLock(path);
 }
 
 /** The Zova format of a file, read without opening it as a database, so nothing is upgraded or written. */
