@@ -39,6 +39,7 @@ import { METRIC_DEFINITIONS_VERSION, reportsWithStaleMetrics } from "./metrics-s
 import { type PollResult, startPolling } from "./poller.ts";
 import { loadInto, type ProcessSummary, processPending } from "./processor.ts";
 import { quarterDownloads } from "./quarter-downloads.ts";
+import { finishRemoval, unfinishedRemovals } from "./quarter-storage.ts";
 import { QueueClosedError, WriteQueue } from "./queue.ts";
 import { type Reconciliation, startReconciling } from "./reconcile.ts";
 import type { PendingDownloads } from "./report-downloads.ts";
@@ -229,6 +230,17 @@ export async function startServer(options: ServerOptions): Promise<VigilServer> 
     refreshCompaniesIfDue();
     if (!stopping) cancelTimer = schedule(tick, PROCESS_EVERY_MS);
   };
+
+  // A quarter whose removal the last shutdown or crash interrupted (#526). First in the queue, before the processor.
+  for (const q of unfinishedRemovals(store)) {
+    const quarter = `${q.year}-${q.quarter}`;
+    queue
+      .add(`finish removing quarter ${quarter}`, () =>
+        finishRemoval(store, db, q, { rawDir: join(dataDir, "raw"), settingsPath }),
+      )
+      .then((r) => log("info", "finished removing a quarter", { quarter, ...r }))
+      .catch(() => {}); // the queue has logged it; tried again at the next start
+  }
 
   const collectors: { stop: () => Promise<void> }[] = [];
   let downloads: Downloads | null = null;

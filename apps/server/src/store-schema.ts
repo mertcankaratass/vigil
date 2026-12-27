@@ -204,6 +204,30 @@ CREATE TABLE reconciliations (
 CREATE INDEX reconciliations_quarter ON reconciliations (year, quarter, ran_at);
 `,
   },
+  {
+    version: 12,
+    name: "removing a quarter in small steps (#526)",
+    sql: `
+-- Zova's own table. For each chunk of a deleted object it looks for other objects with the same chunk; without this
+-- index that reads the whole table. Zova keeps the index when it upgrades a file to a newer format.
+CREATE INDEX IF NOT EXISTS vigil_object_chunks_hash ON _zova_object_chunks (chunk_hash);
+CREATE TABLE quarter_removals (
+    year        INTEGER NOT NULL,
+    quarter     INTEGER NOT NULL CHECK (quarter BETWEEN 1 AND 4),
+    started_at  TEXT NOT NULL,           -- ISO 8601, UTC; the row is deleted when the removal is complete
+    PRIMARY KEY (year, quarter)
+);
+CREATE TABLE removed_objects (
+    object_id   TEXT PRIMARY KEY,        -- no longer used by a removed quarter; deleted unless something else uses it
+    size_bytes  INTEGER NOT NULL
+);
+CREATE TABLE removal_recomputes (
+    disclosure_id  INTEGER NOT NULL,     -- a report that read figures of a removed quarter
+    what           TEXT NOT NULL CHECK (what IN ('metrics', 'findings')),
+    PRIMARY KEY (disclosure_id, what)
+);
+`,
+  },
 ];
 
 export class StoreSchemaError extends Error {

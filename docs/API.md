@@ -169,7 +169,7 @@ Every error has the same shape and an HTTP status:
 | `GET /v1/findings/{id}` | #224 | One finding with steps and sources |
 | `GET /v1/quality?quarter=` | #225 | Quality summary per quarter and the non-passing files |
 | `GET /v1/settings`, `PUT /v1/settings`, `POST /v1/settings/llm/test` | #226, #253 | Settings, including the optional LLM provider (Anthropic, Gemini, OpenAI-compatible, Ollama; #253); the API key is write-only and stays with the provider and `base_url` it was saved for: a changed one without a new key clears it, and the test never sends it there (#527); test connection without returning the key |
-| `GET /v1/storage`, `DELETE /v1/quarters/{quarter}` | #191, #252 | Disk usage per quarter and free disk space; remove a quarter from Zova and DuckDB (recomputing any remaining reports whose metrics or findings referenced it; returns `409 conflict` while that quarter is `pending` or `running` in downloads) |
+| `GET /v1/storage`, `DELETE /v1/quarters/{quarter}` | #191, #252 | Disk usage per quarter and free disk space; remove a quarter from Zova and DuckDB (recomputing any remaining reports whose metrics or findings referenced it; returns `409 conflict` while that quarter is `pending` or `running` in downloads). The server answers other requests meanwhile, and finishes an interrupted removal at the next start (#526) |
 | `POST /v1/rebuild` | #162, #173 | Rebuild derived DuckDB tables in place from the Zova archive |
 | `GET /v1/downloads`, `POST /v1/downloads`, `GET /v1/downloads/events` | #227, #250, #251 | Download state per chosen quarter and free disk space; start a download; progress as server-sent events |
 | `GET /v1/openapi.json` | #228 | OpenAPI 3.1 description generated from the routes the server has; a test keeps it equal to this table |
@@ -279,7 +279,7 @@ Every error has the same shape and an HTTP status:
 
 `GET /v1/downloads` returns whether a download is currently running, the free disk space in bytes on the data volume (`free_bytes`, or `null` if unavailable), and the persisted status of every chosen quarter (`pending`, `running`, `done`, `incomplete`, `failed`) so the first-run screen restores progress after a reload or restart.
 
-`POST /v1/downloads` with `{ "quarters": ["2026-1", "2026-2"] }` chooses the quarters and starts their bulk download (#206). The answer is `202` with `{ "added": ["2026-1", "2026-2"], "running": true }`; `added` lists the quarters that were not chosen before.
+`POST /v1/downloads` with `{ "quarters": ["2026-1", "2026-2"] }` chooses the quarters and starts their bulk download (#206). The answer is `202` with `{ "added": ["2026-1", "2026-2"], "running": true }`; `added` lists the quarters that were not chosen before. A quarter that is being removed gives `409 conflict`.
 
 - Quarters are downloaded oldest first, one at a time.
 - Quarters posted while a download runs are downloaded right after it.

@@ -21,8 +21,9 @@ import {
   type RunOptions,
   runQuarterDownloads,
 } from "../quarter-downloads.ts";
+import { unfinishedRemovals } from "../quarter-storage.ts";
 import type { Store } from "../zova.ts";
-import type { Routes } from "./app.ts";
+import { ApiError, type Routes } from "./app.ts";
 import { invalidRequest, parseQuarterParam } from "./validation.ts";
 
 /** How many events are kept for clients that reconnect. */
@@ -91,6 +92,12 @@ export class Downloads {
       (row) =>
         row.year === q.year && row.quarter === q.quarter && (row.status === "pending" || row.status === "running"),
     );
+  }
+
+  /** The first of `quarters` whose removal is not finished, or `null` (#526). Its files would be deleted again. */
+  beingRemoved(quarters: readonly Quarter[]): string | null {
+    const removing = new Set(unfinishedRemovals(this.store).map(label));
+    return quarters.map(label).find((q) => removing.has(q)) ?? null;
   }
 
   /** Current persisted status per chosen quarter plus available disk space on the data volume (#250, #251). */
@@ -217,7 +224,14 @@ export function downloadRoutes(downloads: Downloads): Routes {
       } catch {
         invalidRequest("body", "İstek gövdesi JSON olmalı.");
       }
-      const added = downloads.start(parseRequest(body));
+      const quarters = parseRequest(body);
+      const removing = downloads.beingRemoved(quarters);
+      if (removing !== null) {
+        throw new ApiError("conflict", `${removing} dönemi şu an kaldırılıyor; bitince yeniden indirilebilir.`, {
+          quarter: removing,
+        });
+      }
+      const added = downloads.start(quarters);
       const started: DownloadStarted = { added: added.map(label), running: downloads.busy };
       return c.json(started, 202);
     });

@@ -58,6 +58,24 @@ export function valueText(v: bigint | number): string {
 const resultText = (r: Result<bigint | number>) => (r.status === "ok" ? valueText(r.value) : null);
 
 /**
+ * Insert all rows with one statement; one statement per row took most of the time of storing a report (#526).
+ * `casts` gives the SQL type of the columns (from 0) that DuckDB must not infer from the parameters.
+ */
+async function insertRows(
+  db: Database,
+  into: string,
+  values: readonly (readonly unknown[])[],
+  casts: Readonly<Record<number, string>>,
+): Promise<void> {
+  if (values.length === 0) return;
+  let n = 0;
+  const tuples = values.map(
+    (row) => `(${row.map((_, i) => `$${++n}${casts[i] === undefined ? "" : `::${casts[i]}`}`).join(", ")})`,
+  );
+  await db.con.run(`INSERT INTO ${into} VALUES ${tuples.join(", ")}`, values.flat() as never);
+}
+
+/**
  * Replace the metrics of one report with `metrics`, in one transaction. Throws for a metric listed twice for the same
  * period or a value that is not finite, and writes nothing then.
  */
@@ -83,15 +101,13 @@ export async function writeMetrics(
   try {
     await db.con.run("DELETE FROM metric_inputs WHERE disclosure_id = $1", [id]);
     await db.con.run("DELETE FROM metrics WHERE disclosure_id = $1", [id]);
-    for (const m of metrics) {
-      const reason = m.result.status === "not_computable" ? m.result.reason : null;
-      await db.con.run(
-        `INSERT INTO metrics (
-           disclosure_id, company_code, metric_code, period_type, period_start, period_end, status, value, unit,
-           reason_code, reason_message, needs, formula, definition_version, computed_at, derived
-         ) VALUES ($1, $2, $3, $4, $5::DATE, $6::DATE, $7, $8, $9, $10, $11, $12::VARCHAR[], $13, $14,
-           $15::TIMESTAMP, $16)`,
-        [
+    await insertRows(
+      db,
+      `metrics (disclosure_id, company_code, metric_code, period_type, period_start, period_end, status, value, unit,
+         reason_code, reason_message, needs, formula, definition_version, computed_at, derived)`,
+      metrics.map((m) => {
+        const reason = m.result.status === "not_computable" ? m.result.reason : null;
+        return [
           id,
           report.company_code,
           m.metric_code,
@@ -108,10 +124,15 @@ export async function writeMetrics(
           version,
           computedAt,
           Boolean(m.derived),
-        ] as never,
-      );
-      for (const [position, i] of m.inputs.entries()) {
-        await db.con.run("INSERT INTO metric_inputs VALUES ($1, $2, $3, $4::DATE, $5, $6, $7, $8, $9, $10, $11, $12)", [
+        ];
+      }),
+      { 4: "DATE", 5: "DATE", 11: "VARCHAR[]", 14: "TIMESTAMP" },
+    );
+    await insertRows(
+      db,
+      "metric_inputs",
+      metrics.flatMap((m) =>
+        m.inputs.map((i, position) => [
           id,
           m.metric_code,
           m.period_type,
@@ -124,9 +145,10 @@ export async function writeMetrics(
           i.source === null ? null : BigInt(i.source.disclosure_id),
           i.source?.row_id ?? null,
           i.source?.column_class ?? null,
-        ] as never);
-      }
-    }
+        ]),
+      ),
+      { 3: "DATE", 9: "BIGINT" },
+    );
     await db.con.run("COMMIT");
   } catch (e) {
     await db.con.run("ROLLBACK");

@@ -135,6 +135,9 @@ export interface RemoveQuarterOptions {
  * - Deletes all derived DuckDB rows for the quarter's disclosures (`finding_inputs`, `finding_steps`, `findings`,
  *   `metric_inputs`, `metrics`, `check_results`, `facts`, `reports`).
  * - Removes extracted files in `rawDir` (if present) and updates `settings.quarters` (if `settingsPath` exists).
+ *
+ * The server keeps answering meanwhile (#526). When it stops part way, the next start finishes the removal
+ * (`unfinishedRemovals`, `finishRemoval`).
  */
 export async function removeQuarter(
   store: Store,
@@ -144,46 +147,91 @@ export async function removeQuarter(
 ): Promise<QuarterRemoved> {
   const label = quarterKey(q.year, q.quarter);
 
-  // 1. Delete from Zova archive and free unreferenced objects.
-  const zovaResult = store.transaction((s) => {
-    const rawRows = s.query("SELECT object_id, size_bytes FROM raw_files WHERE year = ?1 AND quarter = ?2", [
-      q.year,
-      q.quarter,
-    ]);
-    const attRows = s.query("SELECT object_id, size_bytes FROM raw_attachments WHERE year = ?1 AND quarter = ?2", [
-      q.year,
-      q.quarter,
-    ]);
+  // 1. The quarter's records in the archive, all at once: from here on the removal can only be finished.
+  const removedFiles = startRemoval(store, q);
+  const done = await finishRemoval(store, db, q, options);
+  return { quarter: label, removed_files: removedFiles, ...done };
+}
 
-    const candidateSizes = new Map<string, number>();
-    for (const r of [...rawRows, ...attRows]) {
-      const id = String(r.object_id);
-      if (!candidateSizes.has(id)) candidateSizes.set(id, Number(r.size_bytes));
+/** Quarters whose removal was started and not finished: the server stopped, or a step failed. */
+export function unfinishedRemovals(store: Store): Quarter[] {
+  return store
+    .query("SELECT year, quarter FROM quarter_removals ORDER BY started_at, year, quarter")
+    .map((r) => ({ year: Number(r.year), quarter: Number(r.quarter) }));
+}
+
+/**
+ * Delete the quarter's records from the archive and note which objects they used, in one transaction. Returns the
+ * number of files and attachments. `quarter_removals` holds the quarter until `finishRemoval` is through.
+ */
+export function startRemoval(store: Store, q: Quarter): number {
+  return store.transaction((s) => {
+    const of = [q.year, q.quarter];
+    s.run("INSERT OR IGNORE INTO quarter_removals VALUES (?1, ?2, ?3)", [...of, new Date().toISOString()]);
+    let files = 0;
+    for (const table of ["raw_files", "raw_attachments"]) {
+      s.run(
+        `INSERT OR IGNORE INTO removed_objects
+         SELECT object_id, size_bytes FROM ${table} WHERE year = ?1 AND quarter = ?2`,
+        of,
+      );
+      files += s.run(`DELETE FROM ${table} WHERE year = ?1 AND quarter = ?2`, of);
     }
-
-    s.run("DELETE FROM raw_files WHERE year = ?1 AND quarter = ?2", [q.year, q.quarter]);
-    s.run("DELETE FROM raw_attachments WHERE year = ?1 AND quarter = ?2", [q.year, q.quarter]);
-    s.run("DELETE FROM quarter_downloads WHERE year = ?1 AND quarter = ?2", [q.year, q.quarter]);
-
-    let freedBytes = 0;
-    for (const [objectId, recordedSize] of candidateSizes.entries()) {
-      const stillInFiles = s.query("SELECT 1 FROM raw_files WHERE object_id = ?1 LIMIT 1", [objectId]).length > 0;
-      const stillInAtts = s.query("SELECT 1 FROM raw_attachments WHERE object_id = ?1 LIMIT 1", [objectId]).length > 0;
-      const stillInSectors =
-        s.query("SELECT 1 FROM sector_classifications WHERE page_object_id = ?1 LIMIT 1", [objectId]).length > 0;
-
-      if (!stillInFiles) {
-        s.run("DELETE FROM events WHERE subject = ?1", [objectId]);
-      }
-      if (!stillInFiles && !stillInAtts && !stillInSectors && s.hasObject(objectId)) {
-        const size = Number(s.objectSize(objectId));
-        s.deleteObject(objectId);
-        freedBytes += size > 0 ? size : recordedSize;
-      }
-    }
-
-    return { removedFiles: rawRows.length + attRows.length, freedBytes };
+    s.run("DELETE FROM quarter_downloads WHERE year = ?1 AND quarter = ?2", of);
+    s.run(
+      `DELETE FROM events WHERE subject IN (SELECT object_id FROM removed_objects)
+         AND subject NOT IN (SELECT object_id FROM raw_files)`,
+    );
+    return files;
   });
+}
+
+/** How long one step of the object removal may hold up everything else in the server. */
+const STEP_MS = 50;
+
+/**
+ * Delete the objects of `removed_objects` that nothing uses any more; returns the bytes freed. Zova is synchronous, so
+ * this works in short transactions and lets the server answer requests in between. A file stored meanwhile may use an
+ * object again, so each one is checked right before it is deleted.
+ */
+async function deleteRemovedObjects(store: Store): Promise<number> {
+  let freed = 0;
+  for (;;) {
+    const left = store.transaction((s) => {
+      const until = performance.now() + STEP_MS;
+      const batch = s.query("SELECT object_id, size_bytes FROM removed_objects LIMIT 100");
+      for (const r of batch) {
+        const id = String(r.object_id);
+        const used = s.query(
+          `SELECT 1 WHERE EXISTS (SELECT 1 FROM raw_files WHERE object_id = ?1)
+             OR EXISTS (SELECT 1 FROM raw_attachments WHERE object_id = ?1)
+             OR EXISTS (SELECT 1 FROM sector_classifications WHERE page_object_id = ?1)`,
+          [id],
+        );
+        if (used.length === 0 && s.hasObject(id)) {
+          const size = Number(s.objectSize(id));
+          s.deleteObject(id);
+          freed += size > 0 ? size : Number(r.size_bytes);
+        }
+        s.run("DELETE FROM removed_objects WHERE object_id = ?1", [id]);
+        if (performance.now() > until) break;
+      }
+      return batch.length > 0;
+    });
+    if (!left) return freed;
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  }
+}
+
+/** Everything after `startRemoval`. Each step can be repeated, so an interrupted removal is finished by calling it again. */
+export async function finishRemoval(
+  store: Store,
+  db: Database,
+  q: Quarter,
+  options: RemoveQuarterOptions = {},
+): Promise<Omit<QuarterRemoved, "quarter" | "removed_files">> {
+  const label = quarterKey(q.year, q.quarter);
+  const freedBytes = await deleteRemovedObjects(store);
 
   // 2. Find cross-quarter dependents before deleting the quarter's disclosures from DuckDB.
   const reportRows = await rows(
@@ -233,6 +281,15 @@ export async function removeQuarter(
       affectedFindingIds.add(Number(r.disclosure_id));
     }
 
+    // Kept in the archive: once the rows below are gone, nothing in DuckDB tells which reports to compute again.
+    store.transaction((s) => {
+      const note = (what: string, ids: Set<number>) => {
+        for (const id of ids) s.run("INSERT OR IGNORE INTO removal_recomputes VALUES (?1, ?2)", [id, what]);
+      };
+      note("metrics", affectedMetricIds);
+      note("findings", affectedFindingIds);
+    });
+
     await db.con.run("BEGIN TRANSACTION");
     try {
       await db.con.run(`DELETE FROM finding_inputs WHERE disclosure_id IN (${idList})`);
@@ -257,19 +314,20 @@ export async function removeQuarter(
       await db.con.run("ROLLBACK");
       throw e;
     }
-
-    // Recompute affected reports' metrics and findings from the remaining database so cross-quarter
-    // values become not_computable (missing_input) instead of keeping dangling sources.
-    for (const id of affectedMetricIds) {
-      await computeAndStore(db, id);
-    }
-    if (affectedFindingIds.size > 0) {
-      const config = await prepareFindingsConfig(db);
-      for (const id of affectedFindingIds) {
-        await computeAndStoreFindings(db, id, { config, storeConfig: false });
-      }
-    }
   }
+
+  // Recompute affected reports' metrics and findings from the remaining database so cross-quarter
+  // values become not_computable (missing_input) instead of keeping dangling sources.
+  const recompute = async (what: string, compute: (id: number) => Promise<unknown>) => {
+    for (const r of store.query("SELECT disclosure_id FROM removal_recomputes WHERE what = ?1", [what])) {
+      const id = Number(r.disclosure_id);
+      await compute(id);
+      store.run("DELETE FROM removal_recomputes WHERE disclosure_id = ?1 AND what = ?2", [id, what]);
+    }
+  };
+  await recompute("metrics", (id) => computeAndStore(db, id));
+  const config = await prepareFindingsConfig(db);
+  await recompute("findings", (id) => computeAndStoreFindings(db, id, { config, storeConfig: false }));
 
   // 3. Remove extracted raw files / zip on disk if present.
   let rawFreed = 0;
@@ -290,10 +348,6 @@ export async function removeQuarter(
     }
   }
 
-  return {
-    quarter: label,
-    removed_files: zovaResult.removedFiles,
-    removed_reports: disclosureIds.length,
-    freed_bytes: zovaResult.freedBytes + rawFreed,
-  };
+  store.run("DELETE FROM quarter_removals WHERE year = ?1 AND quarter = ?2", [q.year, q.quarter]);
+  return { removed_reports: disclosureIds.length, freed_bytes: freedBytes + rawFreed };
 }

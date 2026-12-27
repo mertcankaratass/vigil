@@ -115,7 +115,8 @@ export interface RunningServer {
 
 /** Listen on 127.0.0.1 (or `CONTAINER_HOST` in the Docker image). `port: 0` picks a free port (tests). */
 export function serve(app: Hono, port = DEFAULT_PORT, hostname = HOST): RunningServer {
-  const server = Bun.serve({ hostname, port, fetch: app.fetch });
+  // Removing a quarter or a rebuild answers when it is done; Bun would cut the connection after 10 seconds (#526).
+  const server = Bun.serve({ hostname, port, fetch: app.fetch, idleTimeout: 0 });
   return {
     // Reached on 127.0.0.1 in both cases.
     url: `http://${HOST}:${server.port}`,
