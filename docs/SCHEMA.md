@@ -23,13 +23,15 @@ Valid time is read from the dates in the column header, never derived from the q
 | `mkk_member_oid` | VARCHAR | KAP member id, from the disclosure list entry of the company's latest report (#189) |
 | `stock_codes` | VARCHAR[] | All codes, from the same entry, e.g. `[A1CAP, ACP]` |
 | `title` | VARCHAR | Company title, from the same entry |
-| `template_family` | VARCHAR | Template family of the latest report |
+| `template_family` | VARCHAR | Template family of the latest report; NULL until the first refresh after a report is loaded |
 | `main_sector_no`, `main_sector_name`, `sector_no`, `sector_name` | VARCHAR | KAP sector classification (#295), matched by `mkk_member_oid`, never by ticker; NULL for companies KAP does not classify |
 | `sectors_read_at` | TIMESTAMP | UTC time of the sector reading used |
 | `search_key` | VARCHAR | Codes and title lower-cased the Turkish way, without Turkish letters or accents (`ışık`, `IŞIK` and `isik` all give `isik`); search with `turkishSearchKey(query)` as a substring |
 | `findings_basis` | VARCHAR | The version of the rules (`FINDING_RULES_VERSION`), the configuration version and the classification (JSON text) the company's stored findings were computed under; NULL until recorded (#403) |
 
 `bun run companies [data_dir] [db_path]` fills these from KAP's disclosure list for the days the latest reports were published and the archive's sector classification (`companies.ts`). A company whose latest report is not in the list keeps what it had, and the command exits 1. On 2026/2 (246 companies) every company got its member id; 24 are not on KAP's sector page (companies without listed shares, such as debt issuers and some brokers and banks).
+
+The running server does this by itself after reports were loaded and once a day (#399). Companies whose reports wait in the archive and that have no metadata yet get it before those reports are processed (#532), so S1 and S2 are computed once, with the sector. Until a report of such a company is loaded, its row has no `template_family` and the API does not show it. Processing waits for KAP at most one minute per batch of reports; when KAP does not answer it goes on, without waiting again for an hour or until a refresh succeeds, and the refresh after the run fills the metadata and computes the findings again.
 
 When the server starts, it compares `findings_basis` with the company's classification now (its KAP sector, or else its entry in [`company-types.json`](../packages/core/data/company-types.json)) the `version` of the configuration and the version of the rules, and computes the findings of the companies that differ again (#403). This runs after `/v1/ready` answers 200, one company at a time, so a new release with other thresholds or company types needs no `rebuild`. An interrupted run continues at the next start. On the first start after an upgrade to version 12 nothing is recorded yet, so every company's findings are computed again.
 

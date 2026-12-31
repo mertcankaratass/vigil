@@ -244,17 +244,21 @@ function giveUp(store: Store, event: AppEvent, attempts: number, error: string):
 /**
  * Queue a job for every pending `report_stored` event, `batch` at a time, and wait for each batch before reading the
  * next. An event whose job threw is not queued again in the same run. Returns what happened.
+ *
+ * `beforeBatch` runs before each batch is read, outside the queue: the server reads the metadata of new companies
+ * there (#532).
  */
 export async function processPending(
   store: Store,
   queue: WriteQueue,
-  options: { batch?: number; handle?: ReportHandler } = {},
+  options: { batch?: number; handle?: ReportHandler; beforeBatch?: () => Promise<void> } = {},
 ): Promise<ProcessSummary> {
   const batch = options.batch ?? 100;
   if (!Number.isInteger(batch) || batch < 1) throw new RangeError(`batch must be a whole number above 0, got ${batch}`);
   const done: ProcessSummary = { processed: 0, failed: 0, already_handled: 0, errors: [], gave_up: [] };
   const attempted = new Set<number>();
   for (;;) {
+    await options.beforeBatch?.();
     const events = pending(store, "report_stored", batch + attempted.size)
       .filter((e) => !attempted.has(e.id))
       .slice(0, batch);

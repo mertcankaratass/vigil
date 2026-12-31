@@ -63,6 +63,8 @@ export interface ListOptions {
   cache?: DisclosureCache;
   /** Current time; replaceable in tests. */
   now?: () => Date;
+  /** Once aborted, the next window is not asked for and the abort is thrown. */
+  signal?: AbortSignal;
 }
 
 const DATE_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
@@ -96,6 +98,19 @@ export const kapDate = (d: IsoDate) => d.split("-").reverse().join(".");
 /** Today's date in Istanbul (UTC+3 all year since 2016). */
 export function istanbulToday(now: Date): IsoDate {
   return new Date(now.getTime() + 3 * 3_600_000).toISOString().slice(0, 10);
+}
+
+/** Reports of a period are looked for in this many days after it: late filings and corrections included. */
+export const REPORT_DAYS = 270;
+
+/** The days on which the reports of a quarter are published: the day after it ends, `REPORT_DAYS` days, up to today. */
+export function reportDays(year: number, quarter: number, today: IsoDate): { from: IsoDate; to: IsoDate } {
+  const end = isoDate(year, quarter * 3, [31, 30, 30, 31][quarter - 1] ?? 0);
+  if (end === null) throw new RangeError(`not a quarter: ${year}/${quarter}`);
+  const from = nextDay(end);
+  let to = from;
+  for (let i = 1; i < REPORT_DAYS && to < today; i++) to = nextDay(to);
+  return { from, to };
 }
 
 const PUBLISH_RE = /^(\d{2})\.(\d{2})\.(\d{4}) (\d{2}):(\d{2}):(\d{2})$/;
@@ -187,6 +202,7 @@ export async function listDisclosures(query: DisclosureQuery, options: ListOptio
     const key = JSON.stringify(body);
     let list = options.cache?.get(key);
     if (list === undefined) {
+      options.signal?.throwIfAborted();
       const answer = await client.json<unknown>(DISCLOSURE_LIST_PATH, { json: body });
       if (!Array.isArray(answer)) {
         // KAP answers errors as an object, e.g. {"success": false, "errorMessage": "HTTP 400 - "}.

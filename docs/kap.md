@@ -148,6 +148,8 @@ This is the list behind KAP's home page and disclosure search. Measured on 2026-
 
 **Client** (#163): [`disclosures.ts`](../apps/server/src/disclosures.ts) asks for a range in windows of at most 90 days, reads the fields above (and `disclosureId`, the id a correction's `relatedDisclosureOid` points to), and caches windows that ended before today (Istanbul). `bun run disclosures 2026 2` prints a period's `Finansal Rapor` count with its corrections: 999 for 2026/2 on 2026-11-16, 17 of them corrected later.
 
+Before new companies' reports are processed (#532), the server asks for the days on which the reports of their newest quarter are published: from the day after the quarter for 270 days, up to today, and at most four windows. All 1,516 files of the 2025/2 and 2026/2 zips were published within that time (the last one 262 days after the quarter). The refresh after the run (#399) asks only for the days of reports that were not in that answer; the daily one reads all of them again.
+
 The server enforces these rules in `apps/server/src/kap.ts` (#199): every request to KAP goes through one queue, at least `MIN_INTERVAL_MS` apart, with at most `MAX_ATTEMPTS` tries on network errors, 429 and 5xx. They are constants, not settings (decision 0008).
 
 ## Sectors

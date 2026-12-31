@@ -10,10 +10,9 @@
  */
 import { existsSync, readdirSync } from "node:fs";
 import { join } from "node:path";
-import { isoDate, nextDay } from "@vigil/core";
 import { checkArchive } from "../archive-check.ts";
 import { parseDirectory } from "../db.ts";
-import { financialReports, istanbulToday, listDisclosures } from "../disclosures.ts";
+import { financialReports, istanbulToday, listDisclosures, reportDays } from "../disclosures.ts";
 
 const args = process.argv.slice(2);
 const list = args.includes("--list");
@@ -29,11 +28,7 @@ if (!existsSync(dir)) {
   console.error(`${dir} does not exist; download the quarter first (bun run download ${year} ${quarter})`);
   process.exit(1);
 }
-const quarterEnd = isoDate(year, quarter * 3, [31, 30, 30, 31][quarter - 1] as number) as string;
-const from = nextDay(quarterEnd);
-const today = istanbulToday(new Date());
-let to = from;
-for (let i = 1; i < 270 && to < today; i++) to = nextDay(to);
+const { from, to } = reportDays(year, quarter, istanbulToday(new Date()));
 
 try {
   const listed = financialReports(await listDisclosures({ from, to, classes: ["FR"] }), year, quarter);

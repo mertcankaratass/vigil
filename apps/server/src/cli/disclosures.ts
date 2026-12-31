@@ -7,8 +7,7 @@
  * and prints how many `Finansal Rapor` disclosures there are for the period, how many were corrected later and how
  * many are corrections. `--list` prints one line per report. Exits 1 if KAP cannot be read, 2 for wrong arguments.
  */
-import { isoDate, nextDay } from "@vigil/core";
-import { financialReports, istanbulToday, listDisclosures } from "../disclosures.ts";
+import { financialReports, istanbulToday, listDisclosures, reportDays } from "../disclosures.ts";
 
 const args = process.argv.slice(2);
 const list = args.includes("--list");
@@ -19,11 +18,8 @@ if (extra.length > 0 || !Number.isInteger(year) || year < 2009 || ![1, 2, 3, 4].
   console.error("usage: bun run disclosures <year> <quarter> [--list]");
   process.exit(2);
 }
-const quarterEnd = isoDate(year, quarter * 3, [31, 30, 30, 31][quarter - 1] as number) as string;
-const from = nextDay(quarterEnd);
 const today = istanbulToday(new Date());
-let to = from;
-for (let i = 1; i < 270 && to < today; i++) to = nextDay(to);
+const { from, to } = reportDays(year, quarter, today);
 if (from > today) {
   console.error(`${year}/${quarter} has not ended yet`);
   process.exit(2);

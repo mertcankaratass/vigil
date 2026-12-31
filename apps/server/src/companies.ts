@@ -36,7 +36,8 @@ export function turkishSearchKey(text: string): string {
 export interface LatestReport {
   company_code: string;
   disclosure_id: number;
-  template_family: string;
+  /** Null while no report of the company is loaded (`addCompanies`). */
+  template_family: string | null;
   /** Istanbul time, or null for a report loaded without one. */
   published_at: string | null;
 }
@@ -63,7 +64,7 @@ export interface CompanyRow {
   mkk_member_oid: string;
   stock_codes: string[];
   title: string;
-  template_family: string;
+  template_family: string | null;
   main_sector_no: string | null;
   main_sector_name: string | null;
   sector_no: string | null;
@@ -154,6 +155,46 @@ export async function updateCompanies(
     throw e;
   }
   return update;
+}
+
+/**
+ * Write the metadata of companies that have none yet, in one transaction, before their first report is loaded (#532):
+ * the findings of that report then know the company's sector. A company that already has a member id is left alone;
+ * `updateCompanies` keeps it current.
+ */
+export async function addCompanies(db: Database, companies: readonly CompanyRow[], readAt: string): Promise<void> {
+  await db.con.run("BEGIN TRANSACTION");
+  try {
+    for (const c of companies) {
+      await db.con.run(
+        `INSERT INTO companies (company_code, mkk_member_oid, stock_codes, title, main_sector_no, main_sector_name,
+           sector_no, sector_name, sectors_read_at, search_key)
+         VALUES ($1, $2, $3::VARCHAR[], $4, $5, $6, $7, $8, $9::TIMESTAMP, $10)
+         ON CONFLICT (company_code) DO UPDATE SET mkk_member_oid = excluded.mkk_member_oid,
+           stock_codes = excluded.stock_codes, title = excluded.title, main_sector_no = excluded.main_sector_no,
+           main_sector_name = excluded.main_sector_name, sector_no = excluded.sector_no,
+           sector_name = excluded.sector_name, sectors_read_at = excluded.sectors_read_at,
+           search_key = excluded.search_key
+         WHERE companies.mkk_member_oid IS NULL`,
+        [
+          c.company_code,
+          c.mkk_member_oid,
+          JSON.stringify(c.stock_codes),
+          c.title,
+          c.main_sector_no,
+          c.main_sector_name,
+          c.sector_no,
+          c.sector_name,
+          readAt.replace(/Z$/, ""),
+          c.search_key,
+        ] as never,
+      );
+    }
+    await db.con.run("COMMIT");
+  } catch (e) {
+    await db.con.run("ROLLBACK");
+    throw e;
+  }
 }
 
 /** The first and last day (Istanbul) on which the companies' latest reports were published, or null for none. */
