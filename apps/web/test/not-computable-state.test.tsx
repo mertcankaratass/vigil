@@ -49,7 +49,7 @@ describe("on its own", () => {
       needs: ["cash", "current_liabilities"],
     };
     expect(text(renderToStaticMarkup(<NotComputable reason={reason} />))).toBe(
-      "Hesaplanamaz Nakit ve nakit benzerleri raporda yok. Gereken veri: cash, current_liabilities",
+      "Hesaplanamaz Nakit ve nakit benzerleri raporda yok. Gereken veri: Nakit ve nakit benzerleri, Kısa vadeli yükümlülükler",
     );
   });
 
@@ -100,7 +100,7 @@ describe("as a value", () => {
       />,
     );
     const popover = /<div[^>]*popover="auto"[^>]*>(.*)<\/div>$/.exec(html)?.[1] ?? "";
-    expect(text(popover)).toBe("Nakit raporda yok. Gereken veri: cash");
+    expect(text(popover)).toBe("Nakit raporda yok. Gereken veri: Nakit ve nakit benzerleri");
   });
 
   test("an empty cell and a value that cannot be computed look different", () => {

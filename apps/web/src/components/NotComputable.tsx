@@ -4,6 +4,7 @@
  * and inside `SourcedValue` (#234) popovers.
  */
 import type { Reason, ReasonCode } from "@vigil/api-types";
+import { inputName, readableReason } from "../lib/names.ts";
 
 /** Turkish fallback descriptions for every API `ReasonCode`, used when a reason has no message. */
 export const REASON_LABELS: Readonly<Record<ReasonCode, string>> = {
@@ -22,12 +23,14 @@ export interface NotComputableProps {
 }
 
 export function NotComputable({ reason, showStatus = true }: NotComputableProps) {
-  const message = reason.message.trim() || REASON_LABELS[reason.code];
+  const message = readableReason(reason.message.trim()) || REASON_LABELS[reason.code];
   return (
     <div className="not-computable" data-reason-code={reason.code}>
       {showStatus && <span className="badge not-computable-status">Hesaplanamaz</span>}
       <p className="not-computable-reason">{message}</p>
-      {reason.needs.length > 0 && <p className="not-computable-needs">Gereken veri: {reason.needs.join(", ")}</p>}
+      {reason.needs.length > 0 && (
+        <p className="not-computable-needs">Gereken veri: {reason.needs.map(inputName).join(", ")}</p>
+      )}
     </div>
   );
 }

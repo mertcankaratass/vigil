@@ -90,7 +90,7 @@ describe("other values", () => {
         steps: [],
       },
     });
-    expect(text(html)).toContain("%21,543 Hesaplanan değer: gross_profit / revenue");
+    expect(text(html)).toContain("%21,54 Hesaplanan değer: gross_profit / revenue Tam değer: 0.215430");
   });
 
   test("an empty cell", () => {
@@ -106,7 +106,7 @@ describe("other values", () => {
       unit: "ratio",
       reason: { code: "missing_input", message: "Satışların maliyeti raporda yok.", needs: ["cost_of_sales"] },
     });
-    expect(text(html)).toBe("Hesaplanamaz Satışların maliyeti raporda yok. Gereken veri: cost_of_sales");
+    expect(text(html)).toBe("Hesaplanamaz Satışların maliyeti raporda yok. Gereken veri: Satışların maliyeti");
   });
 });
 

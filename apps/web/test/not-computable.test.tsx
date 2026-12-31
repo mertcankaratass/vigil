@@ -22,7 +22,7 @@ describe("NotComputable", () => {
     };
     const html = renderToStaticMarkup(<NotComputable reason={reason} />);
     expect(html).toContain('data-reason-code="missing_input"');
-    expect(text(html)).toBe("Hesaplanamaz Satışların maliyeti raporda yok. Gereken veri: cost_of_sales, revenue");
+    expect(text(html)).toBe("Hesaplanamaz Satışların maliyeti raporda yok. Gereken veri: Satışların maliyeti, Hasılat");
   });
 
   test("omits needed-data line when needs is empty", () => {

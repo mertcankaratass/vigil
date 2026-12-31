@@ -15,7 +15,9 @@ import {
   statementView,
 } from "../../../lib/company-page.ts";
 
-export const metadata: Metadata = { title: "Şirket" };
+export async function generateMetadata({ params }: { params: Promise<{ code: string }> }): Promise<Metadata> {
+  return { title: (await params).code.toUpperCase() };
+}
 export const dynamic = "force-dynamic";
 
 const first = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
@@ -141,7 +143,7 @@ export default async function CompanyPage({
               Ölçütler yüklenemedi: {metrics.error}
             </output>
           )}
-          {metrics.data && <MetricsPanel metrics={metrics.data} />}
+          {metrics.data && <MetricsPanel metrics={metrics.data} template={company.data?.template} />}
         </section>
       )}
     </div>

@@ -1,13 +1,25 @@
 import type { FindingDetail } from "@vigil/api-types";
 import type { Metadata } from "next";
 import Link from "next/link";
+import { cache } from "react";
 import { CalculationSteps } from "../../../components/CalculationSteps.tsx";
 import { FindingInputs } from "../../../components/FindingInputs.tsx";
 import { ApiClientError, api } from "../../../lib/api.ts";
 import { ruleCode, ruleMethodologyHref } from "../../../lib/methodology.ts";
 import { formatValue } from "../../../lib/values.ts";
 
-export const metadata: Metadata = { title: "Bulgu" };
+/** Asked for once per page view, for the title and the card. */
+const loadFinding = cache((id: string) => api.finding(id));
+
+export async function generateMetadata({ params }: { params: Promise<{ id: string }> }): Promise<Metadata> {
+  try {
+    const finding = await loadFinding((await params).id);
+    return { title: `${finding.company_code} · ${finding.title}` };
+  } catch (cause) {
+    if (!(cause instanceof ApiClientError)) throw cause;
+    return { title: "Bulgu" }; // the page says what went wrong
+  }
+}
 export const dynamic = "force-dynamic";
 
 /** Thresholds as `name = value`, numbers in Turkish digits grouping; the names are the configuration's. */
@@ -29,7 +41,7 @@ export default async function FindingPage({ params }: { params: Promise<{ id: st
   let data: FindingDetail | null = null;
   let error: string | null = null;
   try {
-    data = await api.finding(id);
+    data = await loadFinding(id);
   } catch (cause) {
     if (!(cause instanceof ApiClientError)) throw cause;
     error = cause.message;

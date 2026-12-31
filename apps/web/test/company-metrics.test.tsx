@@ -62,11 +62,11 @@ describe("on the company page", () => {
   test("a computed metric: label, period, value, and its steps in a details element", async () => {
     const html = section(await page("KATMR"));
     expect(html).toContain("<h2>Ölçütler</h2>");
-    expect(html).toMatch(/<details><summary[^>]*>.*Brüt kâr marjı.*3 aylık.*%21,543.*<\/summary>/s);
+    expect(html).toMatch(/<details><summary[^>]*>.*Brüt kâr marjı.*3 aylık.*%21,54<.*<\/summary>/s);
     expect(text(html)).toContain("Formül: gross_profit_q / revenue_q");
     expect(text(html)).toContain("Brüt kâr, 3 aylık, 2026");
     expect(text(html)).toContain("Hasılat, 3 aylık, 2026");
-    expect(text(html)).toContain("gross_profit_q / revenue_q = 0.215430 (%21,543)");
+    expect(text(html)).toContain("gross_profit_q / revenue_q = 0.215430 (%21,54)");
   });
 
   test("each input step opens its KAP cell", async () => {
@@ -79,10 +79,9 @@ describe("on the company page", () => {
     expect(section(await page("KATMR"))).toContain('href="/metodoloji#gross_margin"');
   });
 
-  test("a metric that cannot be computed shows its reason, openly, and no number", async () => {
+  test("a bank, for which no metric is defined, gets one sentence and no number", async () => {
     const html = section(await page("AKBNK"));
-    expect(text(html)).toContain("Hesaplanamaz");
-    expect(text(html)).toContain("Brüt kâr marjı banka şablonuna uygulanmaz.");
+    expect(text(html)).toContain("Vigil'in ölçütleri banka şablonu için tanımlı değil");
     expect(html).not.toContain("<details>");
     expect(text(html)).not.toMatch(/%\d/);
   });

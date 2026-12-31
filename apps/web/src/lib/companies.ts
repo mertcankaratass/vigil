@@ -2,17 +2,10 @@
  * Helpers for the company list page (#169): Turkish-character search folding, deduplication of multi-ticker
  * companies, template labels, latest-report formatting, and paginated loading from the API.
  */
-import type { Company, Template } from "@vigil/api-types";
+import type { Company } from "@vigil/api-types";
 import { type ApiClient, api } from "./api.ts";
 
-export const TEMPLATE_LABELS: Readonly<Record<Template, string>> = {
-  general: "Genel",
-  banks: "Banka",
-  "par-banks": "Katılım bankası",
-  finance: "Finans",
-  holding: "Holding",
-  insurance: "Sigorta",
-};
+export { TEMPLATE_LABELS } from "./names.ts";
 
 const FOLD: Readonly<Record<string, string>> = {
   ı: "i",

@@ -5,15 +5,11 @@
  */
 import type { Period, PeriodType } from "@vigil/api-types";
 import { formatPeriod } from "../lib/format.ts";
+import { PERIOD_TYPE_LABELS } from "../lib/names.ts";
+
+export { PERIOD_TYPE_LABELS };
 
 export type PeriodLabelForm = "short" | "full";
-
-export const PERIOD_TYPE_LABELS: Readonly<Record<PeriodType, { short: string; full: string }>> = {
-  point_in_time: { short: "Dönem sonu", full: "Belirli bir tarih itibarıyla" },
-  cumulative: { short: "Kümülatif", full: "Kümülatif (yıl başından itibaren)" },
-  three_month: { short: "3 aylık", full: "3 aylık (tek çeyrek)" },
-  ttm: { short: "Son 12 ay", full: "Son 12 ay (son dört çeyreğin toplamı)" },
-};
 
 export type PeriodLabelProps =
   | {

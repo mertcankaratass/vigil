@@ -53,6 +53,16 @@ function SourceDetails({ source, period }: { source: Source; period: Value["peri
   );
 }
 
+/** A computed ratio is shown rounded; the exact one, as the API gives it, is what a calculation needs. */
+function ExactRatio({ value }: { value: Value }) {
+  if (value.status !== "ok" || value.unit !== "ratio") return null;
+  return (
+    <p>
+      Tam değer: <code>{value.value}</code>
+    </p>
+  );
+}
+
 function Details({ value }: { value: Value }) {
   if (value.status === "not_computable") {
     return <NotComputable reason={value.reason} showStatus={false} />;
@@ -81,11 +91,18 @@ function Details({ value }: { value: Value }) {
         <p>
           Hesaplanan değer: <code>{value.calculation.formula}</code>
         </p>
+        <ExactRatio value={value} />
         {value.period && <p>{formatPeriod(value.period)}</p>}
       </>
     );
   }
-  return value.period?.start ? <p>{formatDateRange(value.period.start, value.period.end)}</p> : null;
+  return (
+    <>
+      <p>Bu değer KAP'taki tek bir hücreden okunmadı.</p>
+      <ExactRatio value={value} />
+      {value.period?.start && <p>{formatDateRange(value.period.start, value.period.end)}</p>}
+    </>
+  );
 }
 
 /** A value that opens its source. `label` names it for screen readers, e.g. the row and column. */

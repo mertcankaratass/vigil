@@ -22,6 +22,22 @@ function formatDecimal(coefficient: bigint, fractionDigits: number, prefix = "")
   return `${formatted},${fraction}`;
 }
 
+/**
+ * The same number with exactly `digits` decimals, halves away from zero. A value that is not zero never reads as zero:
+ * `<0,01`, or `0 ile -0,01 arasında` below zero.
+ */
+function formatRounded(coefficient: bigint, fractionDigits: number, digits: number, prefix = ""): string {
+  const negative = coefficient < 0n;
+  const magnitude = (negative ? -coefficient : coefficient) * 10n ** BigInt(digits);
+  const divisor = 10n ** BigInt(fractionDigits);
+  const rounded = (2n * magnitude + divisor) / (2n * divisor);
+  const tiny = rounded === 0n && magnitude !== 0n;
+  const [shown, sign] = tiny ? [1n, negative ? `${prefix}0 ile -` : "<"] : [rounded, negative ? "-" : ""];
+  const unit = 10n ** BigInt(digits);
+  const fraction = digits > 0 ? `,${(shown % unit).toString().padStart(digits, "0")}` : "";
+  return `${sign}${prefix}${integerFormat.format(shown / unit)}${fraction}${tiny && negative ? " arasında" : ""}`;
+}
+
 /** Format a whole-TL amount, retaining its precision in the requested scale. */
 export function formatAmount(amount: bigint, scale: AmountScale = "tl"): string {
   return `${formatAmountNumber(amount, scale)} ${amountUnit(scale)}`;
@@ -37,14 +53,26 @@ export function amountUnit(scale: AmountScale): string {
   return amountScales[scale].unit;
 }
 
-/** Format a decimal ratio from the API as a percentage. */
-export function formatPercentage(ratio: DecimalString): string {
-  const match = /^(-?\d+)(?:\.(\d+))?$/.exec(ratio);
+/** A decimal text as a whole number and how many of its digits are decimals. */
+function parseDecimal(text: DecimalString): [bigint, number] {
+  const match = /^(-?\d+)(?:\.(\d+))?$/.exec(text);
   const integer = match?.[1];
-  if (integer === undefined || match?.[0] !== ratio) throw new TypeError("Expected a decimal ratio.");
-
+  if (integer === undefined || match?.[0] !== text) throw new TypeError("Expected a decimal ratio.");
   const fraction = match[2] ?? "";
-  return formatDecimal(BigInt(integer + fraction) * 100n, fraction.length, "%");
+  return [BigInt(integer + fraction), fraction.length];
+}
+
+/** Format a decimal ratio from the API as a percentage: every digit, or rounded to `digits` decimals. */
+export function formatPercentage(ratio: DecimalString, digits?: number): string {
+  const [coefficient, fractionDigits] = parseDecimal(ratio);
+  return digits === undefined
+    ? formatDecimal(coefficient * 100n, fractionDigits, "%")
+    : formatRounded(coefficient * 100n, fractionDigits, digits, "%");
+}
+
+/** Format a decimal ratio from the API as a plain number with `digits` decimals: `4.0434` is `4,04`. */
+export function formatRatio(ratio: DecimalString, digits: number): string {
+  return formatRounded(...parseDecimal(ratio), digits);
 }
 
 /** Convert API basis points to percentage points. */
