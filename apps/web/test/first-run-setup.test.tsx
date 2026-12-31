@@ -17,7 +17,7 @@ import {
   buildQuarterOptions,
   ESTIMATED_BYTES_PER_QUARTER,
   estimateDiskBytes,
-  FIRST_KAP_QUARTER,
+  FIRST_SUPPORTED_QUARTER,
   formatBytes,
   initialProgressMap,
   latestAvailableQuarter,
@@ -82,13 +82,15 @@ describe("an empty installation opens the setup (#165)", () => {
 });
 
 describe("the quarter list (#250)", () => {
-  test("newest first, every quarter once, from the first KAP quarter to the last finished one", () => {
-    const all = buildQuarterOptions({ from: FIRST_KAP_QUARTER, to: "2026-2" });
+  test("newest first, every quarter once, from 2023-4 to the last finished one (#545)", () => {
+    const all = buildQuarterOptions({ from: FIRST_SUPPORTED_QUARTER, to: "2026-2" });
     expect(all[0]).toBe("2026-2");
-    expect(all.at(-1)).toBe(FIRST_KAP_QUARTER);
+    expect(all.at(-1)).toBe(FIRST_SUPPORTED_QUARTER);
     expect(new Set(all).size).toBe(all.length);
-    expect(all).toHaveLength((2026 - 2009) * 4 + 2);
+    expect(all).toHaveLength((2026 - 2023) * 4 + 2 - 3);
     expect(all.every((q) => /^\d{4}-[1-4]$/.test(q))).toBe(true);
+    // Asking for an earlier quarter clamps to 2023-4.
+    expect(buildQuarterOptions({ from: "2009-1", to: "2024-2" })).toEqual(["2024-2", "2024-1", "2023-4"]);
   });
 
   test.each([

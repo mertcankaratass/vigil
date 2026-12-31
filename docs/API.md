@@ -293,7 +293,7 @@ Every error has the same shape and an HTTP status:
 
 - Quarters are downloaded oldest first, one at a time.
 - Quarters posted while a download runs are downloaded right after it.
-- A quarter that is not `YYYY-Q`, or is before 2009-1, is `invalid_request`, and nothing is chosen.
+- A quarter that is not `YYYY-Q`, or is before `2023-4` (when TMS 29 began and Vigil's rules and template maps were verified), is `invalid_request`, and nothing is chosen. The command-line tools still accept older quarters for developers.
 
 `GET /v1/downloads/events` is a server-sent event stream. Each event has an `id`, the event name is its `type`, and the data is a `DownloadEvent`:
 

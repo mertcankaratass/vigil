@@ -224,10 +224,19 @@ describe("invalid requests", () => {
     ["not a quarter", { quarters: ["2026"] }],
     ["quarter 5", { quarters: ["2026-5"] }],
     ["before KAP's bulk files", { quarters: ["2008-4"] }],
+    ["before 2023-4 (unchecked template)", { quarters: ["2023-3"] }],
+    ["older year (2015-1)", { quarters: ["2015-1"] }],
     ["not JSON", "quarters=2026-1"],
   ])("%s -> 400 invalid_request, nothing chosen", async (_name, body) => {
     const r = await post(body);
     expect([r.status, r.body.error?.code as string]).toEqual([400, "invalid_request"]);
     expect(quarterDownloads(store)).toEqual([]);
+  });
+
+  test("a quarter before 2023-4 explains why it is refused (#545)", async () => {
+    const r = await post({ quarters: ["2023-3"] });
+    expect(r.status).toBe(400);
+    expect(r.body.error?.code).toBe("invalid_request");
+    expect(r.body.error?.message).toContain("2023-4");
   });
 });

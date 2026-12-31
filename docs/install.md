@@ -85,7 +85,7 @@ Vigil iki bileşenden (sunucu ve web arayüzü) oluşur ve tek adımda çalışm
 
 Yeni bir kurulumda henüz veri bulunmadığı için `http://127.0.0.1:3000` sizi otomatik olarak **İlk kurulum** (`/kurulum`) ekranına yönlendirir:
 
-1. **Dönem seçimi:** İndirmek istediğiniz KAP dönemlerini işaretleyin (örneğin *Son 4 çeyrek* veya *2023/4 – son dönem*).
+1. **Dönem seçimi:** İndirmek istediğiniz KAP dönemlerini işaretleyin (örneğin *Son 4 çeyrek* veya *2023/4 – son dönem*). Vigil, kuralları ve şablon eşlemeleri doğrulanan TMS 29 dönemlerini (`2023/4` ve sonrası) sunar.
 2. **Disk tahmini:** Seçili dönemler için gereken tahmini disk alanını ve bilgisayarınızdaki boş disk alanını kontrol edin.
 3. **İndirmeyi başlatın:** **Seçimi kaydet ve indirmeyi başlat** düğmesine tıklayın.
 4. **Canlı ilerleme:** Dönemler KAP sunucusuna nazik olacak şekilde sırayla indirilir. Her dönem için dosya sayısını ve olası hataları canlı olarak görebilirsiniz. Tarayıcı sekmesini kapatıp yeniden açsanız bile indirme arka planda devam eder.
@@ -230,7 +230,7 @@ Vigil runs two containers (server and web app) managed by **Docker**.
 
 Because a fresh installation has no data yet, `http://127.0.0.1:3000` redirects to the **First run** (`/kurulum`) screen:
 
-1. **Pick quarters:** Check the KAP quarters you want to download (e.g., *Son 4 çeyrek* or *2023/4 – son dönem*).
+1. **Pick quarters:** Check the KAP quarters you want to download (e.g., *Son 4 çeyrek* or *2023/4 – son dönem*). Vigil offers `2023/4` and later quarters, whose IAS 29 (TMS 29) templates and rules were verified.
 2. **Check disk space:** Review the estimated disk usage (~1 GB per quarter) alongside your available free space.
 3. **Start download:** Click **Seçimi kaydet ve indirmeyi başlat**.
 4. **Live progress:** Quarters are downloaded sequentially to stay polite to KAP. File counts and any per-quarter errors update live, and downloads continue on the server even if you close or reload the browser tab.

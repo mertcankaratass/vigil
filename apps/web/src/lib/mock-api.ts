@@ -316,9 +316,19 @@ app.get("/downloads", (context) => {
     quarters,
   } satisfies DownloadState);
 });
+function isSupportedQuarter(value: string): boolean {
+  const m = /^(\d{4})-([1-4])$/.exec(value);
+  if (!m) return false;
+  const year = Number(m[1]);
+  const quarter = Number(m[2]);
+  return year > 2023 || (year === 2023 && quarter >= 4);
+}
+
 app.post("/downloads", async (context) => {
   const body = await context.req.json<DownloadRequest | null>();
-  if (!validQuarters(body?.quarters) || body.quarters.length === 0) return invalid("quarters");
+  if (!validQuarters(body?.quarters) || body.quarters.length === 0 || !body.quarters.every(isSupportedQuarter)) {
+    return invalid("quarters");
+  }
   const added = [...new Set(body.quarters)];
   state.downloadEvents = added.flatMap((quarter): DownloadEvent[] => {
     const total = meta.quarters.find((item) => item.quarter === quarter)?.files ?? 0;

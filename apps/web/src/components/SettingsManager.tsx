@@ -9,8 +9,9 @@
  */
 import type { LlmTestResult, QuarterRemoved, RebuildResult, Settings, StorageSummary } from "@vigil/api-types";
 import Link from "next/link";
-import { type FormEvent, useId, useState } from "react";
+import { type FormEvent, useId, useMemo, useState } from "react";
 import { ApiClientError, api } from "../lib/api.ts";
+import { buildQuarterOptions, isSupportedQuarter } from "../lib/first-run.ts";
 import {
   buildLlmUpdatePayload,
   defaultModelForProvider,
@@ -79,13 +80,19 @@ export function SettingsManager({ initialSettings, initialStorage, showLlm = fal
     e.preventDefault();
     const q = newQuarter.trim();
     if (!q) return;
+    if (!isSupportedQuarter(q)) {
+      setQuarterError(
+        `${q} desteklenmiyor; Vigil kuralları ve şablon eşlemeleri TMS 29'un başladığı 2023-4 ve sonrası dönemler için doğrulandı.`,
+      );
+      return;
+    }
     setAddingQuarter(true);
     setQuarterError(null);
     setQuarterNotice(null);
     try {
+      await api.startDownload({ quarters: [q] });
       const merged = [...new Set([...(settings?.quarters ?? []), q])].sort();
       const saved = await api.updateSettings({ quarters: merged });
-      await api.startDownload({ quarters: [q] });
       setSettings(saved);
       setNewQuarter("");
       setQuarterNotice(
@@ -116,6 +123,7 @@ export function SettingsManager({ initialSettings, initialStorage, showLlm = fal
   };
 
   const storedQuarters = storage?.quarters ?? [];
+  const supportedQuarters = useMemo(() => buildQuarterOptions(), []);
 
   return (
     <div className="page-stack">
@@ -215,15 +223,20 @@ export function SettingsManager({ initialSettings, initialStorage, showLlm = fal
           <label htmlFor={addQuarterId} className="search-label">
             Yeni dönem indir
           </label>
-          <input
+          <select
             id={addQuarterId}
-            type="text"
             className="text-input"
             value={newQuarter}
             onChange={(e) => setNewQuarter(e.target.value)}
-            placeholder="YYYY-Q (ör. 2026-2)"
-            pattern="^\d{4}-[1-4]$"
-          />
+            disabled={addingQuarter}
+          >
+            <option value="">Dönem seçin (2023/4 ve sonrası)</option>
+            {supportedQuarters.map((quarter) => (
+              <option key={quarter} value={quarter}>
+                {formatQuarter(quarter)}
+              </option>
+            ))}
+          </select>
           <Button type="submit" disabled={addingQuarter || newQuarter.trim().length === 0}>
             {addingQuarter ? "Ekleniyor..." : "İndirmeyi başlat"}
           </Button>
