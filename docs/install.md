@@ -15,7 +15,7 @@ Vigil bilgisayarınızda yerel olarak çalışır (Karar 0008). Verileriniz yaln
 ### Gereksinimler
 
 - **İşletim sistemi:** Windows 10/11, macOS veya Linux
-- **Disk alanı:** İndirmek istediğiniz her KAP dönemi için ham dosyalar açıldığında yaklaşık **1 GB** yer kaplar (ör. 4 çeyrek için ~4 GB boş alan önerilir)
+- **Disk alanı:** Her KAP dönemi, arşiv ve veritabanı birlikte yaklaşık **1 GB** yer kaplar. İndirme sırasında geçici olarak **1 GB** daha gerekir; dönem arşive kaydedilince bu dosyalar silinir (ör. 4 çeyrek için ~5 GB boş alan önerilir)
 - **İnternet bağlantısı:** Docker görüntülerini ve seçtiğiniz KAP bildirimlerini indirmek için
 
 ---
@@ -160,7 +160,7 @@ Vigil runs locally on your computer (Decision 0008). Your data stays on your own
 ### Requirements
 
 - **Operating system:** Windows 10/11, macOS, or Linux
-- **Disk space:** Unpacked raw KAP filings use roughly **1 GB per quarter** (for example, ~4 GB free space for 4 quarters)
+- **Disk space:** Each KAP quarter uses roughly **1 GB**, archive and database together. While a quarter is downloaded it needs another **1 GB** for a short time; these files are deleted once the quarter is stored (for example, ~5 GB free space for 4 quarters)
 - **Internet connection:** To pull the Docker images and download your chosen KAP quarters
 
 ---

@@ -1,5 +1,6 @@
 # KAP files are not redistributed; each contributor downloads them locally.
 data/raw/
+data/incoming/
 data/processed/
 reports/
 *.duckdb

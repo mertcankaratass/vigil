@@ -18,7 +18,13 @@
 import { basename, join } from "node:path";
 import { type IsoDate, parseFilename, previousDay } from "@vigil/core";
 import { istanbulToday } from "./disclosures.ts";
-import { type DownloadOptions, downloadQuarter, KAP_BULK_PATH } from "./downloader.ts";
+import {
+  type DownloadOptions,
+  deleteDownloads,
+  downloadQuarter,
+  hasEarlierFiles,
+  KAP_BULK_PATH,
+} from "./downloader.ts";
 import { type ImportFailure, importQuarter } from "./import.ts";
 import { KAP_ORIGIN } from "./kap.ts";
 import { filesByDisclosure } from "./raw-files.ts";
@@ -63,6 +69,11 @@ export interface Reconciliation {
 export interface ReconcileOptions extends DownloadOptions {
   /** Where the zip is kept and extracted, as `bun run download` does. */
   rawDir?: string;
+  /**
+   * `rawDir` is the caller's own (the server's): compare each file stored now with its copy in the archive, and delete
+   * the zip and its files unless one could not be stored (#534). `bun run reconcile` keeps them.
+   */
+  temporary?: boolean;
   now?: () => Date;
 }
 
@@ -155,10 +166,13 @@ export async function reconcileQuarter(
       files: missing,
       source: "download",
       sourceUrl: `${KAP_ORIGIN}${path}`,
+      verify: options.temporary,
     });
     out.failed.push(...imported.failed);
     out.error = imported.error;
+    const failed = new Set(imported.failed.map((f) => f.file));
     for (const name of missing) {
+      if (failed.has(name)) continue; // its copy in the archive is not the file: the company download may replace it
       const id = parseFilename(name).disclosure_id;
       if (filesByDisclosure(store, id).length === 0) continue;
       out.stored.push({ disclosure_id: id, file_name: name });
@@ -187,7 +201,12 @@ export async function reconcileQuarter(
       out.not_in_archive.push({ disclosure_id: id, stored: Number(k.stored) === 1, corrected });
     }
   }
-  return save(store, out);
+  save(store, out);
+  const kept = !download.complete && hasEarlierFiles(download, join(rawDir, `${year}_${quarter}`));
+  if (options.temporary && out.failed.length === 0 && out.error === null && !kept) {
+    deleteDownloads(rawDir, (y, q) => y === year && q === quarter);
+  }
+  return out;
 }
 
 /** Every reconciliation run, newest first; with a quarter, only that quarter's. */

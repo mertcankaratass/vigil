@@ -8,7 +8,17 @@
  *   its deflate stream until it ends, never by searching for the next `PK` signature, which can occur inside
  *   compressed data.
  */
-import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  lstatSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
 import { basename, join } from "node:path";
 import { crc32, inflateRawSync } from "node:zlib";
 import { emptyQuarterImport, importQuarter, type QuarterImport } from "./import.ts";
@@ -325,7 +335,12 @@ export async function downloadToStore(
   year: number,
   quarter: number,
   rawDir: string,
-  options: DownloadOptions & { now?: () => Date; onFile?: (done: number, total: number) => void } = {},
+  options: DownloadOptions & {
+    now?: () => Date;
+    onFile?: (done: number, total: number) => void;
+    /** Compare every stored copy with its file (`importQuarter`). */
+    verify?: boolean;
+  } = {},
 ): Promise<{ download: DownloadResult; stored: QuarterImport }> {
   const download = await downloadQuarter(year, quarter, rawDir, options);
   const dir = join(rawDir, `${year}_${quarter}`);
@@ -337,8 +352,54 @@ export async function downloadToStore(
     source: "download",
     sourceUrl: `${KAP_ORIGIN}${path}`,
     onFile: options.onFile,
+    verify: options.verify,
   });
   return { download, stored };
+}
+
+/**
+ * Whether the quarter's folder has files this download did not extract. An earlier attempt left them because it could not
+ * store them, so they are only deleted once a complete zip has replaced them (#534).
+ */
+export function hasEarlierFiles(download: DownloadResult, dir: string): boolean {
+  const extracted = new Set(download.recovered.map((p) => basename(p)));
+  return existsSync(dir) && readdirSync(dir).some((name) => !extracted.has(name));
+}
+
+/** What a download leaves in its folder: a quarter's extracted files, its zip and an unfinished zip. */
+const QUARTER_ENTRY = /^(\d{4})_([1-4])(?:\.zip|\.zip\.part)?$/;
+
+/**
+ * Delete what the downloads of the quarters `drop` selects left in `dir` (#534). Only for a folder of the server's own:
+ * `data/raw` also has the files developers keep. Anything not named like a download is left alone, and links are never
+ * followed, `dir` itself included. An entry that cannot be deleted (a file another program has open on Windows) is
+ * left for the next start. Returns the paths deleted and left.
+ */
+export function deleteDownloads(
+  dir: string,
+  drop: (year: number, quarter: number) => boolean,
+): { deleted: string[]; left: string[] } {
+  const out = { deleted: [] as string[], left: [] as string[] };
+  let names: string[];
+  try {
+    if (!lstatSync(dir).isDirectory()) return out;
+    names = readdirSync(dir);
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException).code !== "ENOENT") out.left.push(dir); // it is there but cannot be read
+    return out;
+  }
+  for (const name of names) {
+    const m = QUARTER_ENTRY.exec(name);
+    if (m === null || !drop(Number(m[1]), Number(m[2]))) continue;
+    const path = join(dir, name);
+    try {
+      rmSync(path, { recursive: true, force: true });
+      out.deleted.push(path);
+    } catch {
+      out.left.push(path);
+    }
+  }
+  return out;
 }
 
 /** Read a list of raw files, one `{year}_{quarter}/{file name}` per line; `#` starts a comment. Grouped by quarter. */

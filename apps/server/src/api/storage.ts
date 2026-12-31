@@ -17,6 +17,7 @@ export interface StorageRoutesOptions {
   store: Store;
   db: Database;
   rawDir?: string;
+  downloadsDir?: string;
   settingsPath?: string;
   freeBytes?: () => number | null;
   /** Active download manager, used to reject quarter removal with 409 conflict while downloading or queued. */
@@ -36,6 +37,7 @@ export function storageRoutes(options: StorageRoutesOptions): Routes {
       // A read outside the queue: on its own connections, as a write job may be running (#483).
       const summary = await quarterDiskUsage(options.store, readerOf(options.db), {
         rawDir: options.rawDir,
+        downloadsDir: options.downloadsDir,
         freeBytes: options.freeBytes,
       });
       return c.json(summary, 200);
@@ -61,6 +63,7 @@ export function storageRoutes(options: StorageRoutesOptions): Routes {
         assertNotDownloading();
         return removeQuarter(options.store, options.db, q, {
           rawDir: options.rawDir,
+          downloadsDir: options.downloadsDir,
           settingsPath: options.settingsPath,
         });
       });

@@ -8,6 +8,7 @@ import { existsSync, readdirSync, rmSync, statfsSync, statSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import type { QuarterRemoved, QuarterStorage, StorageSummary } from "@vigil/api-types";
 import { type Database, rows } from "./db.ts";
+import { deleteDownloads } from "./downloader.ts";
 import type { Quarter } from "./quarter-downloads.ts";
 import { computeAndStoreFindings, prepareFindingsConfig } from "./report-findings.ts";
 import { computeAndStore } from "./report-metrics.ts";
@@ -66,6 +67,8 @@ function rawDirQuarterBytes(rawDir: string | undefined, year: number, quarter: n
 
 export interface StorageOptions {
   rawDir?: string;
+  /** Where the server downloads quarters (#534): it has files only of a quarter that could not be stored. */
+  downloadsDir?: string;
   freeBytes?: () => number | null;
 }
 
@@ -115,7 +118,10 @@ export async function quarterDiskUsage(
       quarter,
       files: e.files,
       reports: e.reports,
-      size_bytes: e.bytes + rawDirQuarterBytes(options.rawDir, e.year, e.quarter),
+      size_bytes:
+        e.bytes +
+        rawDirQuarterBytes(options.rawDir, e.year, e.quarter) +
+        rawDirQuarterBytes(options.downloadsDir, e.year, e.quarter),
     }));
 
   const total_bytes = quarters.reduce((sum, q) => sum + q.size_bytes, 0);
@@ -126,6 +132,8 @@ export async function quarterDiskUsage(
 
 export interface RemoveQuarterOptions {
   rawDir?: string;
+  /** As in `StorageOptions`. */
+  downloadsDir?: string;
   settingsPath?: string;
 }
 
@@ -335,6 +343,11 @@ export async function finishRemoval(
     rawFreed = rawDirQuarterBytes(options.rawDir, q.year, q.quarter);
     rmSync(join(options.rawDir, `${q.year}_${q.quarter}`), { recursive: true, force: true });
     rmSync(join(options.rawDir, `${q.year}_${q.quarter}.zip`), { force: true });
+  }
+  if (options.downloadsDir) {
+    const bytes = rawDirQuarterBytes(options.downloadsDir, q.year, q.quarter);
+    const { left } = deleteDownloads(options.downloadsDir, (y, n) => y === q.year && n === q.quarter);
+    if (left.length === 0) rawFreed += bytes; // otherwise the next start deletes them
   }
 
   // 4. Keep vigil.settings.json quarters list in sync when the settings file exists.

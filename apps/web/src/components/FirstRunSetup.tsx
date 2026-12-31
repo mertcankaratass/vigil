@@ -22,6 +22,7 @@ import {
   initialProgressMap,
   type QuarterProgress,
   RECOMMENDED_START_QUARTER,
+  TEMPORARY_BYTES,
 } from "../lib/first-run.ts";
 import { Badge, Button } from "./primitives.tsx";
 
@@ -93,8 +94,14 @@ export function FirstRunSetup({ meta, settings, downloadState, availableQuarters
   );
   const sourceRef = useRef<EventSource | null>(null);
 
-  const estimatedBytes = useMemo(() => estimateDiskBytes(selected, loadedQuarters), [selected, loadedQuarters]);
+  // A quarter downloaded since the page was opened is already on the disk, also when a few files were lost.
+  const estimatedBytes = useMemo(() => {
+    const downloaded = Object.values(progress).filter((p) => p.status === "done" || p.status === "incomplete");
+    return estimateDiskBytes(selected, [...loadedQuarters, ...downloaded.map((p) => p.quarter)]);
+  }, [selected, loadedQuarters, progress]);
   const lowDiskSpace = freeBytes !== null && estimatedBytes > freeBytes;
+  const tightWhileDownloading =
+    freeBytes !== null && estimatedBytes > 0 && !lowDiskSpace && estimatedBytes + TEMPORARY_BYTES > freeBytes;
 
   const progressRows = useMemo(
     () => Object.values(progress).sort((a, b) => b.quarter.localeCompare(a.quarter)),
@@ -246,8 +253,8 @@ export function FirstRunSetup({ meta, settings, downloadState, availableQuarters
         <div>
           <h1>İlk kurulum</h1>
           <p className="muted">
-            Vigil tüm verileri bilgisayarınızda tutar. İndirmek istediğiniz KAP dönemlerini seçin; ham dosyalar dönem
-            başına yaklaşık {formatBytes(ESTIMATED_BYTES_PER_QUARTER)} alan kullanır.
+            Vigil tüm verileri bilgisayarınızda tutar. İndirmek istediğiniz KAP dönemlerini seçin; arşiv ve veritabanı
+            dahil her dönem yaklaşık {formatBytes(ESTIMATED_BYTES_PER_QUARTER)} alan kullanır.
           </p>
         </div>
         {hasReadyData && (
@@ -334,6 +341,13 @@ export function FirstRunSetup({ meta, settings, downloadState, availableQuarters
           {lowDiskSpace && (
             <output className="notice notice-warning">
               Boş disk alanı tahmini gereksinimden az. Daha az dönem seçebilir veya diskte yer açabilirsiniz.
+            </output>
+          )}
+
+          {tightWhileDownloading && (
+            <output className="notice notice-warning">
+              İndirme sırasında geçici olarak yaklaşık {formatBytes(TEMPORARY_BYTES)} daha gerekir; boş disk alanı buna
+              yetmeyebilir.
             </output>
           )}
 

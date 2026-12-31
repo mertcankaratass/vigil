@@ -7,10 +7,15 @@
  * again (KAP's zip cannot be resumed part way, `docs/kap.md`). A quarter that was incomplete or failed is tried again
  * on the next run. Files stored before a stop are skipped on the next run, never stored twice.
  *
+ * The server downloads into a folder of its own (`temporary`): once every file read from the zip is in the archive and
+ * was compared with its copy there, the extracted files and the zip are deleted (#534), also those of a zip that was cut
+ * off: its lost files are not in them. They stay when a file could not be stored, until a later run has stored it or
+ * the zip was complete without it. `deleteFinishedDownloads` removes at start-up what a stop before the deletion left.
+ *
  * Progress is reported after each step: the quarter, its phase, files done and total, and the errors so far.
  */
 import { join } from "node:path";
-import { type DownloadOptions, downloadToStore } from "./downloader.ts";
+import { type DownloadOptions, deleteDownloads, downloadToStore, hasEarlierFiles } from "./downloader.ts";
 import type { Store } from "./zova.ts";
 
 export interface Quarter {
@@ -94,6 +99,8 @@ export function quarterDownloads(store: Store): QuarterDownload[] {
 export interface RunOptions extends DownloadOptions {
   /** Where the zips are kept and extracted, as `bun run download` does. */
   rawDir?: string;
+  /** `rawDir` is the caller's own: compare each file with its copy in the archive, then delete them. */
+  temporary?: boolean;
   onProgress?: (p: Progress) => void;
   /** Checked before each quarter: once aborted, the run stops after the quarter in progress. */
   signal?: AbortSignal;
@@ -134,6 +141,7 @@ export async function runQuarterDownloads(store: Store, options: RunOptions = {}
     const { download, stored } = await downloadToStore(store, q.year, q.quarter, rawDir, {
       ...options,
       now,
+      verify: options.temporary,
       onFile: (done, total) => report(q, "storing", done, total),
     });
     const lost = download.lost.length;
@@ -164,8 +172,19 @@ export async function runQuarterDownloads(store: Store, options: RunOptions = {}
        WHERE year = ?1 AND quarter = ?2`,
       [q.year, q.quarter, status, now().toISOString(), stored.imported, stored.skipped, failed, lost, error],
     );
+    // After the status: a stop in between leaves files, never a quarter that looks unfinished.
+    const kept = !download.complete && hasEarlierFiles(download, stored.dir);
+    if (options.temporary && download.recovered.length > 0 && stored.error === null && failed === 0 && !kept) {
+      deleteDownloads(rawDir, (year, quarter) => year === q.year && quarter === q.quarter);
+    }
     quartersDone += 1;
     report(q, status, stored.imported + stored.skipped + failed, stored.imported + stored.skipped + failed);
   }
   return quarterDownloads(store);
+}
+
+/** At start-up: delete what is left in `rawDir` of quarters that are done or no longer chosen (#534). */
+export function deleteFinishedDownloads(store: Store, rawDir: string): ReturnType<typeof deleteDownloads> {
+  const unfinished = quarterDownloads(store).filter((q) => q.status !== "done");
+  return deleteDownloads(rawDir, (year, quarter) => !unfinished.some((q) => q.year === year && q.quarter === quarter));
 }

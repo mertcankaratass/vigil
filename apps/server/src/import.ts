@@ -16,7 +16,7 @@ import { basename, dirname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { parseFilename } from "@vigil/core";
 import { emit } from "./events.ts";
-import { filesByDisclosure, storeRawFile } from "./raw-files.ts";
+import { filesByDisclosure, type RawFile, readRawFile, storeRawFile } from "./raw-files.ts";
 import type { Store } from "./zova.ts";
 
 const QUARTER_DIR = /^(\d{4})_([1-4])$/;
@@ -135,8 +135,22 @@ export interface ImportOptions {
   source?: "import" | "download";
   /** The URL the bytes came from; defaults to each file's `file://` path. */
   sourceUrl?: string;
+  /**
+   * Read each file back from the archive and compare it with the file on disk, also one stored before. A copy that
+   * cannot be read or differs is a failure, so the caller knows whether the files on disk can be deleted (#534).
+   */
+  verify?: boolean;
   /** Called after each file with the files handled so far and the total (#206). */
   onFile?: (done: number, total: number) => void;
+}
+
+/** Why the archive's copy of a file cannot replace the one on disk, or null when the bytes are the same. */
+function archiveProblem(store: Store, file: RawFile, bytes: Uint8Array): string | null {
+  try {
+    return Buffer.compare(readRawFile(store, file), bytes) === 0 ? null : "the copy in the archive differs";
+  } catch (e) {
+    return `the copy in the archive cannot be read: ${(e as Error).message}`;
+  }
 }
 
 export function importQuarter(
@@ -205,7 +219,9 @@ export function importQuarter(
           }),
       },
     );
-    if (stored.duplicate) result.skipped += 1;
+    const problem = options.verify ? archiveProblem(store, stored.file, bytes) : null;
+    if (problem !== null) result.failed.push({ file, reason: problem });
+    else if (stored.duplicate) result.skipped += 1;
     else {
       result.imported += 1;
       if (earlier > 0) result.new_versions += 1;

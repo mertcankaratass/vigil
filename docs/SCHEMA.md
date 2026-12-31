@@ -469,6 +469,8 @@ A new file and its `report_stored` event are written in one Zova transaction: `s
 
 **Downloading** (#44): `bun run download <year> <quarter> [raw_dir] [data_dir]` stores every file it extracted, recovered ones from a cut-off download included, with `source: "download"` in the event's payload, the KAP bulk URL as `source_url` and the time of the download as `downloaded_at`. Files already in the folder from an earlier run are not part of it, and bytes stored before are skipped. `--files` (the test files) does not store anything.
 
+**Downloads of the running server** (#534) go to a folder of its own, `incoming/` in the data folder, never to `data/raw/`, where developers keep files. Each file is read back from the archive and compared with the downloaded one. When every file read from a quarter's zip is stored and equal, the extracted files and the zip are deleted; the daily reconciliation does the same for the files it stored (a disclosure stored before is not compared: the bulk zip's bytes differ in whitespace). When a file could not be stored they stay: a quarter's until its next download or its removal, a reconciliation's until the next one or the next start. What a stop left behind of a finished quarter is deleted at the next start. `bun run download` and `bun run reconcile` keep their files.
+
 **Importing `data/raw/`** (#180): `bun run import [raw_dir] [data_dir]` stores the `.xls` files of every `{year}_{quarter}` folder (or of one such folder) and emits `report_stored` for each new one, with `source: "import"` in the payload. Code: [`import.ts`](../apps/server/src/import.ts).
 
 - `source_url` is the file's `file://` path.
