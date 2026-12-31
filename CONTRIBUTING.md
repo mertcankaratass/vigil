@@ -63,6 +63,7 @@ Vigil uses one application version, stored in the root `package.json`. Workspace
 - When a release is confirmed, add a version heading with the actual release date (`## [0.1.0] - YYYY-MM-DD`), keep `Unreleased` above it, and ensure the root version matches the release heading. A version in `package.json` identifies the intended version during development. Record it as released only when it is published.
 - Release tags use `v` followed by the version (for example, `v0.1.0`) and are created on `main` when the release heading is added.
 - Before publishing, run `bun run lint`, `bun run typecheck`, and `bun test`.
+- Whenever you change a metric formula or a finding rule, raise `METRIC_DEFINITIONS_VERSION` (`apps/server/src/metrics-store.ts`) or `FINDING_RULES_VERSION` (`packages/core/src/signals.ts`) and update the recorded hash in the version-guard test (`apps/server/test/result-version-guard.test.ts` / `packages/core/test/result-version-guard.test.ts`); CI fails if results change without a version bump.
 
 ### KAP data
 
