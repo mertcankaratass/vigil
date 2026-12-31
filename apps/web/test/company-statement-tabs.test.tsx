@@ -44,6 +44,7 @@ beforeEach(() => {
     if (pathname.endsWith("/companies/KATMR")) return json(COMPANY);
     if (pathname.includes("/companies/"))
       return json({ error: { code: "not_found", message: "Şirket bulunamadı.", details: {} } }, 404);
+    if (pathname.endsWith("/findings")) return json({ items: [], next_cursor: null, total: 0 });
     const name = (pathname.split("/").at(-1) ?? "") as StatementName;
     if (failing.has(name)) return json({ error: { code: "internal", message: "Tablo okunamadı.", details: {} } }, 500);
     return json({ document_id: "300", statement: name, columns: [], rows: [] } satisfies Partial<Statement>);

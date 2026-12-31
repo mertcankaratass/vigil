@@ -31,6 +31,8 @@ export interface FindingListQuery {
   template?: Template;
   /** `YYYY-Q`, e.g. `2026-2`. */
   quarter?: string;
+  /** Any code of the company, e.g. `KATMR` (#536). */
+  company?: string;
   sort: FindingSort;
   cursor?: string;
 }
@@ -44,11 +46,13 @@ const oneOf = <T extends string>(v: string | undefined, allowed: readonly { valu
 /** The list's query from the page's URL; unknown or malformed values are left out. */
 export function parseFindingListQuery(params: SearchParams): FindingListQuery {
   const quarter = first(params.quarter);
+  const company = first(params.company);
   const cursor = first(params.cursor);
   return {
     rule: oneOf(first(params.rule), RULE_OPTIONS),
     template: oneOf(first(params.template), TEMPLATE_OPTIONS),
     quarter: quarter && /^\d{4}-[1-4]$/.test(quarter) ? quarter : undefined,
+    company: company && /^[A-Za-z0-9-]+$/.test(company) ? company.toUpperCase() : undefined,
     sort: oneOf(first(params.sort), SORT_OPTIONS) ?? DEFAULT_SORT,
     cursor,
   };
@@ -60,12 +64,13 @@ export function toFindingFilters(q: FindingListQuery): FindingFilters {
     ...(q.rule ? { rule: q.rule } : {}),
     ...(q.template ? { template: q.template } : {}),
     ...(q.quarter ? { quarter: q.quarter } : {}),
+    ...(q.company ? { company: q.company } : {}),
     sort: q.sort,
     ...(q.cursor ? { cursor: q.cursor } : {}),
   };
 }
 
-export const hasFilters = (q: FindingListQuery) => Boolean(q.rule || q.template || q.quarter);
+export const hasFilters = (q: FindingListQuery) => Boolean(q.rule || q.template || q.quarter || q.company);
 
 /** A link to the list with this query; the default sort and empty values are left out, in a fixed order. */
 export function findingListHref(q: Partial<FindingListQuery>): string {
@@ -73,6 +78,7 @@ export function findingListHref(q: Partial<FindingListQuery>): string {
   if (q.rule) params.set("rule", q.rule);
   if (q.template) params.set("template", q.template);
   if (q.quarter) params.set("quarter", q.quarter);
+  if (q.company) params.set("company", q.company);
   if (q.sort && q.sort !== DEFAULT_SORT) params.set("sort", q.sort);
   if (q.cursor) params.set("cursor", q.cursor);
   const s = params.toString();

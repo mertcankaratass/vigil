@@ -12,7 +12,7 @@ const quarterText = (q: string) => q.replace(/^(\d{4})-([1-4])$/, "$1 yılının
 export function EmptyFindings({ query }: { query: FindingListQuery }) {
   const rule = FINDING_DEFINITIONS.find((d) => d.id === query.rule);
   const where = query.quarter ? quarterText(query.quarter) : "Yüklü dönemlerde";
-  const filtered = Boolean(query.rule || query.template);
+  const filtered = Boolean(query.rule || query.template || query.company);
   return (
     <section className="notice" aria-label="Bulgu yok">
       <p>

@@ -23,7 +23,7 @@ export const dynamic = "force-dynamic";
 const quarterLabel = (q: string) => q.replace(/^(\d{4})-([1-4])$/, "$1 · $2. çeyrek");
 
 /**
- * The finding list (#81, #241): filters (rule, template, quarter) and sort (size, date) are a plain GET form, so they
+ * The finding list (#81, #241): filters (rule, template, quarter, company) and sort (size, date) are a plain GET form, so they
  * live in the URL, survive a reload and can be shared, and the page works without JavaScript.
  */
 export default async function FindingsPage({
@@ -90,6 +90,10 @@ export default async function FindingsPage({
               </option>
             ))}
           </select>
+        </label>
+        <label className="form-field">
+          <span className="form-field-label">Şirket kodu</span>
+          <input name="company" className="text-input" defaultValue={query.company ?? ""} placeholder="Tümü" />
         </label>
         <label className="form-field">
           <span className="form-field-label">Sıralama</span>

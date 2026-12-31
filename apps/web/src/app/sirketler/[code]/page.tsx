@@ -1,5 +1,6 @@
-import type { CompanyDetail, MetricsResponse, Statement } from "@vigil/api-types";
+import type { CompanyDetail, Finding, ListResponse, MetricsResponse, Statement } from "@vigil/api-types";
 import type { Metadata } from "next";
+import { CompanyFindings } from "../../../components/CompanyFindings.tsx";
 import { CompanyHeader } from "../../../components/CompanyHeader.tsx";
 import { MetricsPanel } from "../../../components/MetricsPanel.tsx";
 import { StatementTable } from "../../../components/StatementTable.tsx";
@@ -30,10 +31,11 @@ async function load<T>(fn: () => Promise<T>): Promise<{ data: T | null; error: s
 
 /**
  * Company page (#82, #243): the company and its reports, the one chosen in the URL (`?rapor=`, the latest by
- * default) shown below, its statements in tabs (#244): balance sheet, income statement, cash flow, each in the table of
- * #237. The open tab is in the URL (`?tablo=`); each statement's error is shown in its own tab. Income and cash flow
- * have a 3-month / cumulative toggle (#245, `?gosterim=`) that asks the API for the other view. The report's metrics
- * follow (#246), with their calculation steps and the reason of any that cannot be computed.
+ * default) shown below. The company's findings of every quarter come first (#536), or why there are none. Then the
+ * chosen report's statements in tabs (#244): balance sheet, income statement, cash flow, each in the table of #237.
+ * The open tab is in the URL (`?tablo=`); each statement's error is shown in its own tab. Income and cash flow have a
+ * 3-month / cumulative toggle (#245, `?gosterim=`) that asks the API for the other view. The report's metrics follow
+ * (#246), with their calculation steps and the reason of any that cannot be computed.
  */
 export default async function CompanyPage({
   params,
@@ -50,7 +52,7 @@ export default async function CompanyPage({
   const view = statementView(first(query.gosterim));
   const company = await load<CompanyDetail>(() => api.company(code));
   const { report, unknown } = company.data ? selectReport(company.data, rapor) : { report: null, unknown: null };
-  const [statements, metrics] = report
+  const [statements, metrics, findings] = report
     ? await Promise.all([
         Promise.all(
           STATEMENT_TABS.map((t) =>
@@ -60,8 +62,11 @@ export default async function CompanyPage({
           ),
         ),
         load<MetricsResponse>(() => api.metrics(code, { version: `report:${report.document_id}` })),
+        load<ListResponse<Finding>>(() =>
+          api.findings({ company: company.data?.code ?? code, sort: "-date", limit: 200 }),
+        ),
       ])
-    : [[], null];
+    : [[], null, null];
   return (
     <div className="page-stack">
       {company.data ? (
@@ -78,6 +83,17 @@ export default async function CompanyPage({
         <output className="notice notice-warning">
           {unknown} numaralı bildirim bu şirketin raporları arasında yok; en son rapor gösteriliyor.
         </output>
+      )}
+      {company.data && findings && (
+        <section className="page-stack" aria-label="Bulgular">
+          <h2>Bulgular</h2>
+          {findings.error && (
+            <output className="notice notice-error" role="alert">
+              Bulgular yüklenemedi: {findings.error}
+            </output>
+          )}
+          {findings.data && <CompanyFindings company={company.data} findings={findings.data.items} />}
+        </section>
       )}
       {report && (
         <Tabs

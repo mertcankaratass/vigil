@@ -143,7 +143,9 @@ describe("the page", () => {
       }
       const body = url.pathname.endsWith("/companies/KATMR")
         ? COMPANY
-        : statement(/\/reports\/(\w+)\//.exec(url.pathname)?.[1] ?? "");
+        : url.pathname.endsWith("/findings")
+          ? { items: [], next_cursor: null, total: 0 }
+          : statement(/\/reports\/(\w+)\//.exec(url.pathname)?.[1] ?? "");
       return new Response(JSON.stringify(body), { headers: { "Content-Type": "application/json" } });
     }) as typeof fetch);
   });
