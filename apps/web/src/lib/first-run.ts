@@ -14,11 +14,21 @@ export const ESTIMATED_BYTES_PER_QUARTER = 1_000_000_000;
 /** Space needed besides, while a quarter is downloaded: its extracted files (981 MB for 2026/2) and its zip. */
 export const TEMPORARY_BYTES = 1_000_000_000;
 
-/** First quarter with KAP bulk financial statement downloads. */
-export const FIRST_KAP_QUARTER = "2009-1";
+/** First quarter whose KAP templates and Vigil rules were verified (TMS 29 start, #545). */
+export const FIRST_SUPPORTED_QUARTER = "2023-4";
 
-/** Default recommended starting quarter (matches #43 archive coverage). */
-export const RECOMMENDED_START_QUARTER = "2023-4";
+/** Default recommended starting quarter (matches #43 archive coverage and #545). */
+export const RECOMMENDED_START_QUARTER = FIRST_SUPPORTED_QUARTER;
+
+const MIN_SUPPORTED = { year: 2023, quarter: 4 } as const;
+
+export function isSupportedQuarter(quarter: string): boolean {
+  const parsed = parseQuarter(quarter);
+  if (!parsed) return false;
+  return (
+    parsed.year > MIN_SUPPORTED.year || (parsed.year === MIN_SUPPORTED.year && parsed.quarter >= MIN_SUPPORTED.quarter)
+  );
+}
 
 export interface QuarterProgress {
   quarter: string;
@@ -46,9 +56,14 @@ export function latestAvailableQuarter(now = new Date()): string {
   return `${year}-${currentQ - 1}`;
 }
 
-/** Build quarter identifiers (`YYYY-Q`), newest first, inclusive of `from` and `to`. */
+/** Build quarter identifiers (`YYYY-Q`), newest first, inclusive of `from` and `to`, never before `2023-4` (#545). */
 export function buildQuarterOptions(options: { from?: string; to?: string } = {}): string[] {
-  const start = parseQuarter(options.from ?? RECOMMENDED_START_QUARTER) ?? { year: 2023, quarter: 4 };
+  const parsedStart = parseQuarter(options.from ?? FIRST_SUPPORTED_QUARTER) ?? MIN_SUPPORTED;
+  const start =
+    parsedStart.year < MIN_SUPPORTED.year ||
+    (parsedStart.year === MIN_SUPPORTED.year && parsedStart.quarter < MIN_SUPPORTED.quarter)
+      ? MIN_SUPPORTED
+      : parsedStart;
   const end = parseQuarter(options.to ?? latestAvailableQuarter()) ?? { year: 2026, quarter: 2 };
   const result: string[] = [];
   for (let y = end.year; y >= start.year; y--) {

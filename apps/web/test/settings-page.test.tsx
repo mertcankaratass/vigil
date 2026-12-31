@@ -99,6 +99,15 @@ describe("SettingsManager component (#173, #252, #253, #544)", () => {
     ],
   };
 
+  test("offers only 2023-4 and later quarters in the add-quarter selector (#545)", () => {
+    const settings: Settings = { data_dir: "/data", quarters: ["2026-1", "2026-2"], llm: null };
+    const html = renderToStaticMarkup(<SettingsManager initialSettings={settings} initialStorage={storage} />);
+    expect(html).toContain("<select");
+    expect(html).toContain('value="2023-4"');
+    expect(html).not.toContain('value="2023-3"');
+    expect(html).not.toContain('value="2015-1"');
+  });
+
   test("renders disk usage per quarter and rebuild section, and hides the LLM section by default (#544)", () => {
     const settings: Settings = { data_dir: "/data", quarters: ["2026-1", "2026-2"], llm: null };
     const html = renderToStaticMarkup(<SettingsManager initialSettings={settings} initialStorage={storage} />);

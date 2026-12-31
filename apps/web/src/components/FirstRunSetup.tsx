@@ -16,12 +16,12 @@ import {
   buildQuarterOptions,
   ESTIMATED_BYTES_PER_QUARTER,
   estimateDiskBytes,
-  FIRST_KAP_QUARTER,
+  FIRST_SUPPORTED_QUARTER,
   formatBytes,
   formatQuarterLabel,
   initialProgressMap,
+  isSupportedQuarter,
   type QuarterProgress,
-  RECOMMENDED_START_QUARTER,
   TEMPORARY_BYTES,
 } from "../lib/first-run.ts";
 import { Badge, Button } from "./primitives.tsx";
@@ -55,27 +55,24 @@ function parseEventData(raw: string): DownloadEvent | null {
 export function FirstRunSetup({ meta, settings, downloadState, availableQuarters }: FirstRunSetupProps) {
   const quartersHeadingId = useId();
   const progressHeadingId = useId();
-  const [showOlder, setShowOlder] = useState(false);
 
-  const recommendedQuarters = useMemo(
-    () => (availableQuarters ? [...availableQuarters] : buildQuarterOptions({ from: RECOMMENDED_START_QUARTER })),
+  const visibleQuarters = useMemo(
+    () =>
+      availableQuarters
+        ? availableQuarters.filter(isSupportedQuarter)
+        : buildQuarterOptions({ from: FIRST_SUPPORTED_QUARTER }),
     [availableQuarters],
   );
-  const allQuarters = useMemo(
-    () => (availableQuarters ? [...availableQuarters] : buildQuarterOptions({ from: FIRST_KAP_QUARTER })),
-    [availableQuarters],
-  );
-  const visibleQuarters = showOlder ? allQuarters : recommendedQuarters;
 
   const loadedQuarters = useMemo(() => meta?.quarters.map((q) => q.quarter) ?? [], [meta]);
   const loadedSet = useMemo(() => new Set(loadedQuarters), [loadedQuarters]);
 
   const initialSelected = useMemo(() => {
-    if (settings && settings.quarters.length > 0) return settings.quarters;
-    if (loadedQuarters.length > 0) return loadedQuarters;
+    if (settings && settings.quarters.length > 0) return settings.quarters.filter(isSupportedQuarter);
+    if (loadedQuarters.length > 0) return loadedQuarters.filter(isSupportedQuarter);
     // Pre-select the latest 4 quarters for an empty installation so the user sees a realistic estimate immediately.
-    return recommendedQuarters.slice(0, 4);
-  }, [settings, loadedQuarters, recommendedQuarters]);
+    return visibleQuarters.slice(0, 4);
+  }, [settings, loadedQuarters, visibleQuarters]);
 
   const [selected, setSelected] = useState<string[]>(initialSelected);
   const [progress, setProgress] = useState<Record<string, QuarterProgress>>(() =>
@@ -279,8 +276,8 @@ export function FirstRunSetup({ meta, settings, downloadState, availableQuarters
             </p>
           </div>
           <div className="button-row">
-            <Button onClick={() => setSelected(recommendedQuarters.slice(0, 4))}>Son 4 çeyrek</Button>
-            <Button onClick={() => setSelected(recommendedQuarters)}>2023/4 – son dönem</Button>
+            <Button onClick={() => setSelected(visibleQuarters.slice(0, 4))}>Son 4 çeyrek</Button>
+            <Button onClick={() => setSelected(visibleQuarters)}>2023/4 – son dönem</Button>
             <Button onClick={() => setSelected([])}>Temizle</Button>
           </div>
         </div>
@@ -313,14 +310,6 @@ export function FirstRunSetup({ meta, settings, downloadState, availableQuarters
             })}
           </ul>
         </fieldset>
-
-        {!availableQuarters && (
-          <div>
-            <Button onClick={() => setShowOlder((v) => !v)}>
-              {showOlder ? "Yalnızca 2023/4 sonrasını göster" : "Daha eski dönemleri göster (2009–2023)"}
-            </Button>
-          </div>
-        )}
 
         <div className="disk-summary" aria-live="polite">
           <dl className="disk-metrics">

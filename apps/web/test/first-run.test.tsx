@@ -94,6 +94,18 @@ describe("FirstRunSetup component (#165, #250, #251)", () => {
   const emptyMeta: Meta = { app_version: "0.1.0", config_version: "2026-11-01", quarters: [] };
   const emptySettings: Settings = { data_dir: "/data", quarters: ["2026-2", "2026-1"], llm: null };
 
+  test("does not offer quarters before 2023-4 or a toggle for older quarters (#545)", () => {
+    const downloadState: DownloadState = { running: false, free_bytes: 25_000_000_000, quarters: [] };
+    const html = renderToStaticMarkup(
+      <FirstRunSetup meta={emptyMeta} settings={emptySettings} downloadState={downloadState} />,
+    );
+    const shown = text(html);
+    expect(shown).not.toContain("Daha eski dönemleri göster");
+    expect(shown).not.toContain("2023 · 3. çeyrek");
+    expect(shown).not.toContain("2009");
+    expect(shown).toContain("2023 · 4. çeyrek");
+  });
+
   test("renders quarter picker with per-quarter size, total disk estimate, and free disk space", () => {
     const downloadState: DownloadState = { running: false, free_bytes: 25_000_000_000, quarters: [] };
     const html = renderToStaticMarkup(

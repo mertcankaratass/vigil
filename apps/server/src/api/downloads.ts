@@ -193,6 +193,16 @@ export class Downloads {
   }
 }
 
+/** Earliest quarter whose KAP templates and Vigil rules were verified (TMS 29 start, #545). */
+export const FIRST_SUPPORTED_QUARTER: Readonly<Quarter> = { year: 2023, quarter: 4 };
+
+function isSupportedQuarter(q: Quarter): boolean {
+  return (
+    q.year > FIRST_SUPPORTED_QUARTER.year ||
+    (q.year === FIRST_SUPPORTED_QUARTER.year && q.quarter >= FIRST_SUPPORTED_QUARTER.quarter)
+  );
+}
+
 /** `YYYY-Q` strings into quarters; `invalid_request` for anything else. */
 function parseRequest(body: unknown): Quarter[] {
   const quarters = (body as Partial<DownloadRequest> | null)?.quarters;
@@ -201,7 +211,12 @@ function parseRequest(body: unknown): Quarter[] {
   }
   return quarters.map((q) => {
     const { year, quarter } = parseQuarterParam(typeof q === "string" ? q : String(q), "quarters");
-    if (year < 2009) invalidRequest("quarters", `KAP'ta ${q} için toplu dosya yok; ilk dönem 2009-1.`);
+    if (!isSupportedQuarter({ year, quarter })) {
+      invalidRequest(
+        "quarters",
+        `${q} desteklenmiyor; Vigil kuralları ve şablon eşlemeleri TMS 29'un başladığı 2023-4 ve sonrası dönemler için doğrulandı.`,
+      );
+    }
     return { year, quarter };
   });
 }
