@@ -973,3 +973,13 @@ main {
 .finding-thresholds {
   margin: 0;
 }
+
+/* Quality page (#171): the reports without checks, about a hundred codes per quarter. */
+.quality-reports {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3) var(--space-4);
+  margin: 0;
+  padding: var(--space-3) 0;
+  list-style: none;
+}

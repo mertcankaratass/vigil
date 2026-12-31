@@ -4,7 +4,7 @@
  */
 import { posix } from "node:path";
 import type { Quality, QualityQuarter, QualityResponse } from "@vigil/api-types";
-import { difference } from "@vigil/core";
+import { difference, KNOWN_FILING_ERRORS, knownErrorKey } from "@vigil/core";
 import { type Database, rows } from "../db.ts";
 import type { Routes } from "./app.ts";
 import { parseOptionalQuarterParam } from "./validation.ts";
@@ -80,7 +80,9 @@ export function qualityRoutes(db: Database): Routes {
       for (const row of checkRows) {
         const id = String(row.disclosure_id);
         if (row.known_error !== null && row.known_error !== undefined) {
-          if (!knownError.has(id)) knownError.set(id, String(row.known_error));
+          // The reason as it is written today: the stored one is as old as the report's load.
+          const today = KNOWN_FILING_ERRORS.get(knownErrorKey(Number(id), String(row.name)));
+          if (!knownError.has(id)) knownError.set(id, today ?? String(row.known_error));
         } else if (!firstFailure.has(id)) {
           firstFailure.set(id, describeFailure(row));
         }

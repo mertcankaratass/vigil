@@ -8,9 +8,9 @@ import { needsAttention, QUALITY_LABELS } from "../lib/quality.ts";
 
 export const QUALITY_REASONS: Readonly<Record<Quality, string>> = {
   pass: "Tüm zorunlu tutarlılık kontrolleri geçti.",
-  known_error: "Kayıtlı bir KAP dosyalama hatası içeriyor (bilinen hata).",
+  known_error: "KAP bildirimindeki kayıtlı bir hatayı içeriyor (bilinen hata).",
   not_checked:
-    "Bu rapor için tutarlılık kontrolleri tanımlı değil: yalnızca genel şablon kontrol edilir ya da gereken satırlar dosyada yok.",
+    "Bu rapor için tutarlılık kontrolleri tanımlı değil: yalnızca genel ve holding şablonları kontrol edilir ya da gereken satırlar dosyada yok.",
   fail: "Zorunlu tutarlılık kontrollerinden en az biri geçemedi.",
   parse_error: "Dosya ayrıştırılamadığı için değerler okunamadı.",
   no_values: "Dosyada okunabilir finansal değer bulunamadı.",

@@ -466,4 +466,4 @@ The thresholds come from the configuration file (`config/vigil.json`, #69): `s1_
 }
 ```
 
-`GET /v1/quality` groups loaded reports by quarter (`YYYY-Q`), with an optional `?quarter=` filter. `files` lists every report whose status is not `pass`, with `reason` being `null` for `not_checked`. Files that could not be parsed are not in the database, so they appear in `bun run quality` as `parse_error` but not here.
+`GET /v1/quality` groups loaded reports by quarter (`YYYY-Q`), with an optional `?quarter=` filter. `files` lists every report whose status is not `pass`, with `reason` being `null` for `not_checked`. For `fail` it is the first failed check as `bun run quality` writes it, `{check id} at {row} {column}: {left} vs {right} (difference …)` in the filing's own unit; the web app reads the check and the row from it. For `known_error` it is a Turkish sentence (`known-errors.ts`). Files that could not be parsed are not in the database, so they appear in `bun run quality` as `parse_error` but not here.
