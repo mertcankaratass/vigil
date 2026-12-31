@@ -89,7 +89,7 @@ describe("settings-ui helpers (#253)", () => {
   });
 });
 
-describe("SettingsManager component (#173, #252, #253)", () => {
+describe("SettingsManager component (#173, #252, #253, #544)", () => {
   const storage: StorageSummary = {
     total_bytes: 2_300_000_000,
     free_bytes: 40_000_000_000,
@@ -99,7 +99,7 @@ describe("SettingsManager component (#173, #252, #253)", () => {
     ],
   };
 
-  test("renders disk usage per quarter, clear notice when LLM is off, and rebuild section", () => {
+  test("renders disk usage per quarter and rebuild section, and hides the LLM section by default (#544)", () => {
     const settings: Settings = { data_dir: "/data", quarters: ["2026-1", "2026-2"], llm: null };
     const html = renderToStaticMarkup(<SettingsManager initialSettings={settings} initialStorage={storage} />);
     const shown = text(html);
@@ -109,8 +109,30 @@ describe("SettingsManager component (#173, #252, #253)", () => {
     expect(shown).toContain("2,3 GB");
     expect(shown).toContain("40,0 GB");
     expect(shown).toContain("Kaldır");
-    expect(shown).toContain("LLM özellikleri şu an kapalı");
     expect(shown).toContain("Veritabanını yeniden oluştur");
+    expect(shown).not.toMatch(/LLM|Sağlayıcı|API anahtar/i);
+    expect(html).not.toContain('type="password"');
+  });
+
+  test("does not show LLM or API key fields by default even when a provider was previously saved (#544)", () => {
+    const settings: Settings = {
+      data_dir: "/data",
+      quarters: ["2026-2"],
+      llm: { provider: "anthropic", model: "claude-sonnet-4-5", base_url: null, api_key_set: true },
+    };
+    const html = renderToStaticMarkup(<SettingsManager initialSettings={settings} initialStorage={storage} />);
+    const shown = text(html);
+
+    expect(shown).not.toMatch(/LLM|Sağlayıcı|API anahtar|Bağlantıyı dene|Kayıtlı anahtar/i);
+    expect(html).not.toContain('type="password"');
+  });
+
+  test("renders clear notice when LLM is shown and off", () => {
+    const settings: Settings = { data_dir: "/data", quarters: ["2026-1", "2026-2"], llm: null };
+    const html = renderToStaticMarkup(<SettingsManager initialSettings={settings} initialStorage={storage} showLlm />);
+    const shown = text(html);
+
+    expect(shown).toContain("LLM özellikleri şu an kapalı");
     expect(html).not.toContain('type="password"');
   });
 
@@ -120,7 +142,7 @@ describe("SettingsManager component (#173, #252, #253)", () => {
       quarters: ["2026-2"],
       llm: { provider: "anthropic", model: "claude-sonnet-4-5", base_url: null, api_key_set: true },
     };
-    const html = renderToStaticMarkup(<SettingsManager initialSettings={settings} initialStorage={storage} />);
+    const html = renderToStaticMarkup(<SettingsManager initialSettings={settings} initialStorage={storage} showLlm />);
     const shown = text(html);
 
     expect(shown).toContain("Bağlantıyı dene");
@@ -136,7 +158,7 @@ describe("SettingsManager component (#173, #252, #253)", () => {
       quarters: ["2026-2"],
       llm: { provider: "ollama", model: "qwen3:8b", base_url: "http://127.0.0.1:11434", api_key_set: false },
     };
-    const html = renderToStaticMarkup(<SettingsManager initialSettings={settings} initialStorage={storage} />);
+    const html = renderToStaticMarkup(<SettingsManager initialSettings={settings} initialStorage={storage} showLlm />);
     const shown = text(html);
 
     expect(html).toContain("http://127.0.0.1:11434");

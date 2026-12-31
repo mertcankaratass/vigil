@@ -94,7 +94,7 @@ Yeni bir kurulumda henüz veri bulunmadığı için `http://127.0.0.1:3000` sizi
 <!-- Ekran görüntüsü eklenecek: İlk kurulum ekranı ve canlı indirme ilerlemesi (docs/images/install-first-run.png) -->
 <!-- Ekran görüntüsü eklenecek: Bulgular listesi ve yasal uyarı alt bilgisi (docs/images/install-findings.png) -->
 
-*(İsteğe bağlı)* Daha sonra **Ayarlar** (`/ayarlar`) sayfasından yeni dönem ekleyebilir, eski dönemleri kaldırıp disk alanı açabilir veya bulgu açıklamaları için isteğe bağlı bir LLM sağlayıcısı (Anthropic, Google Gemini, OpenAI uyumlu servis veya yerel Ollama) tanımlayabilirsiniz. LLM ayarı kapalıyken Vigil tüm finansal hesaplamaları ve bulguları tamamen yerel olarak üretir.
+*(İsteğe bağlı)* Daha sonra **Ayarlar** (`/ayarlar`) sayfasından yeni dönem ekleyebilir, eski dönemleri kaldırıp disk alanı açabilir veya yerel Zova arşivinden DuckDB veritabanını yeniden oluşturabilirsiniz.
 
 ---
 
@@ -239,7 +239,7 @@ Because a fresh installation has no data yet, `http://127.0.0.1:3000` redirects 
 <!-- Screenshot placeholder: First-run setup screen and live progress (docs/images/install-first-run.png) -->
 <!-- Screenshot placeholder: Findings list with footer disclaimer (docs/images/install-findings.png) -->
 
-*(Optional)* Later, open **Settings** (`/ayarlar`) to add or remove quarters, inspect disk usage per quarter, rebuild DuckDB from the local Zova archive, or configure an optional LLM provider (Anthropic, Google Gemini, any OpenAI-compatible service, or local Ollama). With LLM off (the default), all metrics and findings are computed locally.
+*(Optional)* Later, open **Settings** (`/ayarlar`) to add or remove quarters, inspect disk usage per quarter, or rebuild DuckDB from the local Zova archive.
 
 ---
 

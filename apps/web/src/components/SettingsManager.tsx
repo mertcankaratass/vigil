@@ -1,10 +1,10 @@
 "use client";
 
 /**
- * Settings page interactive manager (#173, #252, #253):
+ * Settings page interactive manager (#173, #252, #253, #544):
  * 1. Quarters & disk usage per quarter with two-step removal confirmation (#252).
- * 2. Optional LLM provider (none, Anthropic, Gemini, OpenAI-compatible, Ollama) with write-only API key,
- *    "Bağlantıyı dene" test request, and clear privacy/off notices (#253).
+ * 2. Optional LLM provider (none, Anthropic, Gemini, OpenAI-compatible, Ollama) — hidden by default until
+ *    a feature uses it (#544; #86 brings it back).
  * 3. Rebuild DuckDB from the Zova archive with explicit confirmation (#173, #162).
  */
 import type { LlmTestResult, QuarterRemoved, RebuildResult, Settings, StorageSummary } from "@vigil/api-types";
@@ -29,16 +29,13 @@ import { Badge, Button, Table } from "./primitives.tsx";
 export interface SettingsManagerProps {
   initialSettings: Settings | null;
   initialStorage: StorageSummary | null;
+  /** Hidden until an LLM feature (#86) uses it (#544). */
+  showLlm?: boolean;
 }
 
-export function SettingsManager({ initialSettings, initialStorage }: SettingsManagerProps) {
+export function SettingsManager({ initialSettings, initialStorage, showLlm = false }: SettingsManagerProps) {
   const quartersHeadingId = useId();
-  const llmHeadingId = useId();
   const rebuildHeadingId = useId();
-  const providerId = useId();
-  const modelId = useId();
-  const baseUrlId = useId();
-  const apiKeyId = useId();
   const addQuarterId = useId();
 
   const [settings, setSettings] = useState<Settings | null>(initialSettings);
@@ -52,48 +49,11 @@ export function SettingsManager({ initialSettings, initialStorage }: SettingsMan
   const [newQuarter, setNewQuarter] = useState("");
   const [addingQuarter, setAddingQuarter] = useState(false);
 
-  // Optional LLM provider form (#253)
-  const initialProvider: ProviderChoice = initialSettings?.llm?.provider ?? "none";
-  const [provider, setProvider] = useState<ProviderChoice>(initialProvider);
-  const [model, setModel] = useState<string>(initialSettings?.llm?.model ?? "");
-  const [baseUrl, setBaseUrl] = useState<string>(initialSettings?.llm?.base_url ?? "");
-  const [apiKey, setApiKey] = useState<string>("");
-  const [clearApiKey, setClearApiKey] = useState(false);
-  const [savingLlm, setSavingLlm] = useState(false);
-  const [llmNotice, setLlmNotice] = useState<string | null>(null);
-  const [llmError, setLlmError] = useState<string | null>(null);
-  const [testingLlm, setTestingLlm] = useState(false);
-  const [testResult, setTestResult] = useState<LlmTestResult | null>(null);
-
   // Database rebuild (#173, #162)
   const [confirmRebuild, setConfirmRebuild] = useState(false);
   const [rebuilding, setRebuilding] = useState(false);
   const [rebuildResult, setRebuildResult] = useState<RebuildResult | null>(null);
   const [rebuildError, setRebuildError] = useState<string | null>(null);
-
-  const selectedMeta = providerMeta(provider);
-  const savedKeyDropped =
-    settings?.llm?.api_key_set === true && settings.llm.provider === provider && !clearApiKey && apiKey === "";
-  const savedKeyForProvider = keepsSavedKey(settings?.llm, { provider, model, baseUrl, apiKey, clearApiKey });
-
-  const handleProviderChange = (next: ProviderChoice) => {
-    setProvider(next);
-    setApiKey("");
-    setClearApiKey(false);
-    setTestResult(null);
-    setLlmNotice(null);
-    setLlmError(null);
-    if (next === "none") {
-      setModel("");
-      setBaseUrl("");
-    } else if (settings?.llm?.provider === next) {
-      setModel(settings.llm.model);
-      setBaseUrl(settings.llm.base_url ?? (next === "ollama" ? OLLAMA_DEFAULT_URL : ""));
-    } else {
-      setModel(defaultModelForProvider(next));
-      setBaseUrl(next === "ollama" ? OLLAMA_DEFAULT_URL : "");
-    }
-  };
 
   const handleRemoveQuarter = async (quarter: string) => {
     setRemovingQuarter(quarter);
@@ -138,48 +98,6 @@ export function SettingsManager({ initialSettings, initialStorage }: SettingsMan
     }
   };
 
-  const handleSaveLlm = async (e: FormEvent) => {
-    e.preventDefault();
-    setSavingLlm(true);
-    setLlmError(null);
-    setLlmNotice(null);
-    setTestResult(null);
-    try {
-      const llmPayload = buildLlmUpdatePayload({ provider, model, baseUrl, apiKey, clearApiKey });
-      const saved = await api.updateSettings({ llm: llmPayload });
-      setSettings(saved);
-      // Clear the write-only input immediately after save so no key stays in the DOM.
-      setApiKey("");
-      setClearApiKey(false);
-      setLlmNotice(
-        saved.llm === null
-          ? "LLM özellikleri kapatıldı."
-          : `${providerMeta(saved.llm.provider).label} ayarları kaydedildi.`,
-      );
-    } catch (cause) {
-      setLlmError(cause instanceof ApiClientError ? cause.message : "Ayarlar kaydedilemedi.");
-    } finally {
-      setSavingLlm(false);
-    }
-  };
-
-  const handleTestLlm = async () => {
-    if (provider === "none") return;
-    setTestingLlm(true);
-    setLlmError(null);
-    setTestResult(null);
-    try {
-      const payload = buildLlmUpdatePayload({ provider, model, baseUrl, apiKey, clearApiKey });
-      if (!payload) return;
-      const result = await api.testLlm(payload);
-      setTestResult(result);
-    } catch (cause) {
-      setLlmError(cause instanceof ApiClientError ? cause.message : "Bağlantı testi başarısız oldu.");
-    } finally {
-      setTestingLlm(false);
-    }
-  };
-
   const handleRebuild = async () => {
     setRebuilding(true);
     setRebuildError(null);
@@ -205,7 +123,9 @@ export function SettingsManager({ initialSettings, initialStorage }: SettingsMan
         <div>
           <h1>Ayarlar</h1>
           <p className="muted">
-            Yerel veri klasörü, saklanan KAP dönemleri, isteğe bağlı LLM sağlayıcısı ve veritabanı bakımı.
+            {showLlm
+              ? "Yerel veri klasörü, saklanan KAP dönemleri, isteğe bağlı LLM sağlayıcısı ve veritabanı bakımı."
+              : "Yerel veri klasörü, saklanan KAP dönemleri ve veritabanı bakımı."}
           </p>
         </div>
         {settings && <Badge>{settings.data_dir}</Badge>}
@@ -310,133 +230,8 @@ export function SettingsManager({ initialSettings, initialStorage }: SettingsMan
         </form>
       </section>
 
-      {/* 2. Optional LLM Provider (#253) */}
-      <section className="panel" aria-labelledby={llmHeadingId}>
-        <div className="panel-header">
-          <div>
-            <h2 id={llmHeadingId}>İsteğe bağlı LLM sağlayıcısı</h2>
-            <p className="muted">
-              Bulgu açıklamaları için kendi sağlayıcınızı veya yerel bir Ollama modelini seçebilirsiniz.
-            </p>
-          </div>
-          <Badge>{provider === "none" ? "Kapalı" : selectedMeta.label}</Badge>
-        </div>
-
-        {provider === "none" && (
-          <output className="notice">
-            LLM özellikleri şu an kapalı. Vigil tüm metrikleri ve bulguları LLM kullanmadan yerel olarak hesaplar.
-          </output>
-        )}
-
-        {llmNotice && <output className="notice">{llmNotice}</output>}
-        {llmError && (
-          <output className="notice notice-error" role="alert">
-            {llmError}
-          </output>
-        )}
-
-        <form className="settings-form" onSubmit={handleSaveLlm}>
-          <div className="form-field">
-            <label htmlFor={providerId}>Sağlayıcı</label>
-            <select
-              id={providerId}
-              className="text-input"
-              value={provider}
-              onChange={(e) => handleProviderChange(e.target.value as ProviderChoice)}
-            >
-              {LLM_PROVIDER_OPTIONS.map((opt) => (
-                <option key={opt.value} value={opt.value}>
-                  {opt.label}
-                </option>
-              ))}
-            </select>
-            <p className="muted field-help">{selectedMeta.description}</p>
-          </div>
-
-          {provider !== "none" && (
-            <>
-              <div className="form-field">
-                <label htmlFor={modelId}>Model adı</label>
-                <input
-                  id={modelId}
-                  type="text"
-                  className="text-input"
-                  value={model}
-                  onChange={(e) => setModel(e.target.value)}
-                  placeholder={selectedMeta.defaultModel}
-                  required
-                />
-              </div>
-
-              {providerUsesBaseUrl(provider) && (
-                <div className="form-field">
-                  <label htmlFor={baseUrlId}>Sağlayıcı adresi (URL)</label>
-                  <input
-                    id={baseUrlId}
-                    type="url"
-                    className="text-input"
-                    value={baseUrl}
-                    onChange={(e) => setBaseUrl(e.target.value)}
-                    placeholder={selectedMeta.baseUrlPlaceholder}
-                    required={provider === "openai_compatible"}
-                  />
-                </div>
-              )}
-
-              {providerNeedsApiKey(provider) && (
-                <div className="form-field">
-                  <label htmlFor={apiKeyId}>API anahtarı</label>
-                  <input
-                    id={apiKeyId}
-                    type="password"
-                    className="text-input"
-                    value={apiKey}
-                    onChange={(e) => {
-                      setApiKey(e.target.value);
-                      if (e.target.value.length > 0) setClearApiKey(false);
-                    }}
-                    autoComplete="off"
-                    placeholder={savedKeyForProvider ? "Değiştirmek için yeni anahtar girin" : "API anahtarınız"}
-                  />
-                  {savedKeyForProvider && (
-                    <div className="button-row">
-                      <span className="muted field-help">Kayıtlı anahtar mevcut (güvenlik nedeniyle gösterilmez).</span>
-                      <Button onClick={() => setClearApiKey(true)}>Kayıtlı anahtarı sil</Button>
-                    </div>
-                  )}
-                  {savedKeyDropped && !savedKeyForProvider && (
-                    <p className="muted field-help">
-                      Adres değiştiği için kayıtlı anahtar kullanılmaz; bu adresin anahtarını girin.
-                    </p>
-                  )}
-                  {clearApiKey && <p className="muted field-help">Kaydettiğinizde mevcut anahtar kaldırılacak.</p>}
-                </div>
-              )}
-            </>
-          )}
-
-          <p className="notice">{selectedMeta.privacyNote}</p>
-
-          {testResult && (
-            <output className={testResult.ok ? "notice" : "notice notice-error"}>
-              {testResult.ok
-                ? `Bağlantı doğrulandı (${testResult.provider} · ${testResult.model}).`
-                : `Bağlantı kurulamadı: ${testResult.message}`}
-            </output>
-          )}
-
-          <div className="button-row">
-            <Button type="submit" className="button-primary" disabled={savingLlm}>
-              {savingLlm ? "Kaydediliyor..." : "Ayarları kaydet"}
-            </Button>
-            {provider !== "none" && (
-              <Button onClick={handleTestLlm} disabled={testingLlm || model.trim().length === 0}>
-                {testingLlm ? "Deneniyor..." : "Bağlantıyı dene"}
-              </Button>
-            )}
-          </div>
-        </form>
-      </section>
+      {/* 2. Optional LLM Provider (#253) — hidden until a feature uses it (#544; #86 brings it back) */}
+      {showLlm && <LlmSettingsSection settings={settings} onSaved={setSettings} />}
 
       {/* 3. Rebuild Database (#173, #162) */}
       <section className="panel" aria-labelledby={rebuildHeadingId}>
@@ -485,5 +280,226 @@ export function SettingsManager({ initialSettings, initialStorage }: SettingsMan
         )}
       </section>
     </div>
+  );
+}
+
+interface LlmSettingsSectionProps {
+  settings: Settings | null;
+  onSaved: (settings: Settings) => void;
+}
+
+function LlmSettingsSection({ settings, onSaved }: LlmSettingsSectionProps) {
+  const llmHeadingId = useId();
+  const providerId = useId();
+  const modelId = useId();
+  const baseUrlId = useId();
+  const apiKeyId = useId();
+
+  // Optional LLM provider form (#253)
+  const initialProvider: ProviderChoice = settings?.llm?.provider ?? "none";
+  const [provider, setProvider] = useState<ProviderChoice>(initialProvider);
+  const [model, setModel] = useState<string>(settings?.llm?.model ?? "");
+  const [baseUrl, setBaseUrl] = useState<string>(settings?.llm?.base_url ?? "");
+  const [apiKey, setApiKey] = useState<string>("");
+  const [clearApiKey, setClearApiKey] = useState(false);
+  const [savingLlm, setSavingLlm] = useState(false);
+  const [llmNotice, setLlmNotice] = useState<string | null>(null);
+  const [llmError, setLlmError] = useState<string | null>(null);
+  const [testingLlm, setTestingLlm] = useState(false);
+  const [testResult, setTestResult] = useState<LlmTestResult | null>(null);
+
+  const selectedMeta = providerMeta(provider);
+  const savedKeyDropped =
+    settings?.llm?.api_key_set === true && settings.llm.provider === provider && !clearApiKey && apiKey === "";
+  const savedKeyForProvider = keepsSavedKey(settings?.llm, { provider, model, baseUrl, apiKey, clearApiKey });
+
+  const handleProviderChange = (next: ProviderChoice) => {
+    setProvider(next);
+    setApiKey("");
+    setClearApiKey(false);
+    setTestResult(null);
+    setLlmNotice(null);
+    setLlmError(null);
+    if (next === "none") {
+      setModel("");
+      setBaseUrl("");
+    } else if (settings?.llm?.provider === next) {
+      setModel(settings.llm.model);
+      setBaseUrl(settings.llm.base_url ?? (next === "ollama" ? OLLAMA_DEFAULT_URL : ""));
+    } else {
+      setModel(defaultModelForProvider(next));
+      setBaseUrl(next === "ollama" ? OLLAMA_DEFAULT_URL : "");
+    }
+  };
+
+  const handleSaveLlm = async (e: FormEvent) => {
+    e.preventDefault();
+    setSavingLlm(true);
+    setLlmError(null);
+    setLlmNotice(null);
+    setTestResult(null);
+    try {
+      const llmPayload = buildLlmUpdatePayload({ provider, model, baseUrl, apiKey, clearApiKey });
+      const saved = await api.updateSettings({ llm: llmPayload });
+      onSaved(saved);
+      // Clear the write-only input immediately after save so no key stays in the DOM.
+      setApiKey("");
+      setClearApiKey(false);
+      setLlmNotice(
+        saved.llm === null
+          ? "LLM özellikleri kapatıldı."
+          : `${providerMeta(saved.llm.provider).label} ayarları kaydedildi.`,
+      );
+    } catch (cause) {
+      setLlmError(cause instanceof ApiClientError ? cause.message : "Ayarlar kaydedilemedi.");
+    } finally {
+      setSavingLlm(false);
+    }
+  };
+
+  const handleTestLlm = async () => {
+    if (provider === "none") return;
+    setTestingLlm(true);
+    setLlmError(null);
+    setTestResult(null);
+    try {
+      const payload = buildLlmUpdatePayload({ provider, model, baseUrl, apiKey, clearApiKey });
+      if (!payload) return;
+      const result = await api.testLlm(payload);
+      setTestResult(result);
+    } catch (cause) {
+      setLlmError(cause instanceof ApiClientError ? cause.message : "Bağlantı testi başarısız oldu.");
+    } finally {
+      setTestingLlm(false);
+    }
+  };
+
+  return (
+    <section className="panel" aria-labelledby={llmHeadingId}>
+      <div className="panel-header">
+        <div>
+          <h2 id={llmHeadingId}>İsteğe bağlı LLM sağlayıcısı</h2>
+          <p className="muted">
+            Bulgu açıklamaları için kendi sağlayıcınızı veya yerel bir Ollama modelini seçebilirsiniz.
+          </p>
+        </div>
+        <Badge>{provider === "none" ? "Kapalı" : selectedMeta.label}</Badge>
+      </div>
+
+      {provider === "none" && (
+        <output className="notice">
+          LLM özellikleri şu an kapalı. Vigil tüm metrikleri ve bulguları LLM kullanmadan yerel olarak hesaplar.
+        </output>
+      )}
+
+      {llmNotice && <output className="notice">{llmNotice}</output>}
+      {llmError && (
+        <output className="notice notice-error" role="alert">
+          {llmError}
+        </output>
+      )}
+
+      <form className="settings-form" onSubmit={handleSaveLlm}>
+        <div className="form-field">
+          <label htmlFor={providerId}>Sağlayıcı</label>
+          <select
+            id={providerId}
+            className="text-input"
+            value={provider}
+            onChange={(e) => handleProviderChange(e.target.value as ProviderChoice)}
+          >
+            {LLM_PROVIDER_OPTIONS.map((opt) => (
+              <option key={opt.value} value={opt.value}>
+                {opt.label}
+              </option>
+            ))}
+          </select>
+          <p className="muted field-help">{selectedMeta.description}</p>
+        </div>
+
+        {provider !== "none" && (
+          <>
+            <div className="form-field">
+              <label htmlFor={modelId}>Model adı</label>
+              <input
+                id={modelId}
+                type="text"
+                className="text-input"
+                value={model}
+                onChange={(e) => setModel(e.target.value)}
+                placeholder={selectedMeta.defaultModel}
+                required
+              />
+            </div>
+
+            {providerUsesBaseUrl(provider) && (
+              <div className="form-field">
+                <label htmlFor={baseUrlId}>Sağlayıcı adresi (URL)</label>
+                <input
+                  id={baseUrlId}
+                  type="url"
+                  className="text-input"
+                  value={baseUrl}
+                  onChange={(e) => setBaseUrl(e.target.value)}
+                  placeholder={selectedMeta.baseUrlPlaceholder}
+                  required={provider === "openai_compatible"}
+                />
+              </div>
+            )}
+
+            {providerNeedsApiKey(provider) && (
+              <div className="form-field">
+                <label htmlFor={apiKeyId}>API anahtarı</label>
+                <input
+                  id={apiKeyId}
+                  type="password"
+                  className="text-input"
+                  value={apiKey}
+                  onChange={(e) => {
+                    setApiKey(e.target.value);
+                    if (e.target.value.length > 0) setClearApiKey(false);
+                  }}
+                  autoComplete="off"
+                  placeholder={savedKeyForProvider ? "Değiştirmek için yeni anahtar girin" : "API anahtarınız"}
+                />
+                {savedKeyForProvider && (
+                  <div className="button-row">
+                    <span className="muted field-help">Kayıtlı anahtar mevcut (güvenlik nedeniyle gösterilmez).</span>
+                    <Button onClick={() => setClearApiKey(true)}>Kayıtlı anahtarı sil</Button>
+                  </div>
+                )}
+                {savedKeyDropped && !savedKeyForProvider && (
+                  <p className="muted field-help">
+                    Adres değiştiği için kayıtlı anahtar kullanılmaz; bu adresin anahtarını girin.
+                  </p>
+                )}
+                {clearApiKey && <p className="muted field-help">Kaydettiğinizde mevcut anahtar kaldırılacak.</p>}
+              </div>
+            )}
+          </>
+        )}
+
+        <p className="notice">{selectedMeta.privacyNote}</p>
+
+        {testResult && (
+          <output className={testResult.ok ? "notice" : "notice notice-error"}>
+            {testResult.ok
+              ? `Bağlantı doğrulandı (${testResult.provider} · ${testResult.model}).`
+              : `Bağlantı kurulamadı: ${testResult.message}`}
+          </output>
+        )}
+
+        <div className="button-row">
+          <Button type="submit" className="button-primary" disabled={savingLlm}>
+            {savingLlm ? "Kaydediliyor..." : "Ayarları kaydet"}
+          </Button>
+          {provider !== "none" && (
+            <Button onClick={handleTestLlm} disabled={testingLlm || model.trim().length === 0}>
+              {testingLlm ? "Deneniyor..." : "Bağlantıyı dene"}
+            </Button>
+          )}
+        </div>
+      </form>
+    </section>
   );
 }

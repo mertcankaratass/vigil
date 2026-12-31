@@ -22,8 +22,9 @@ const PROVIDERS: LlmProvider[] = ["anthropic", "gemini", "openai_compatible", "o
 const KEYED: LlmProvider[] = ["anthropic", "gemini", "openai_compatible"];
 
 const settings = (llm: Settings["llm"]): Settings => ({ data_dir: "/data", quarters: ["2026-2"], llm });
+// Hidden on /ayarlar until an LLM feature (#86) uses it (#544); opt in here to keep #253 tested.
 const page = (llm: Settings["llm"]) =>
-  renderToStaticMarkup(<SettingsManager initialSettings={settings(llm)} initialStorage={null} />);
+  renderToStaticMarkup(<SettingsManager initialSettings={settings(llm)} initialStorage={null} showLlm />);
 const text = (html: string) =>
   html
     .replace(/<[^>]+>/g, " ")
