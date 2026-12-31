@@ -1,0 +1,35 @@
+# Version updates once a week, grouped so that a week brings at most four pull requests (#538).
+# New major versions of packages come apart from the rest, so that one of them cannot hold the others up.
+version: 2
+updates:
+  # Every package.json of the workspace, and bun.lock. For Bun, Dependabot opens version updates only, no security
+  # updates; `bun audit` also lists the packages that come with ours.
+  - package-ecosystem: bun
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      packages:
+        update-types: [minor, patch]
+      packages-major:
+        update-types: [major]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns: ["*"]
+
+  # The Bun base image of both Dockerfiles. The tests should run on the same version: change `bun-version` in
+  # .github/workflows/ci.yml in the same pull request.
+  - package-ecosystem: docker
+    directories:
+      - /apps/server
+      - /apps/web
+    schedule:
+      interval: weekly
+    groups:
+      base-images:
+        patterns: ["*"]
