@@ -37,6 +37,8 @@ export interface Reason {
   message: string;
   /** Inputs that would make the value computable. */
   needs: string[];
+  /** The company's report that is not loaded, as `YYYY-Q`, when that is why. */
+  report?: string;
 }
 
 export interface Period {

@@ -45,6 +45,7 @@ import {
   INCOME_STATEMENT_ROLES,
   type Input,
   type IsoDate,
+  isFullYear,
   liabilitiesToAssets,
   monthEndBefore,
   monthsCovered,
@@ -58,6 +59,7 @@ import {
   pyRound,
   quickRatio,
   RESTATED_YEAR_END,
+  type Reason,
   type Result,
   resolveRows,
   restatesForInflation,
@@ -233,11 +235,48 @@ function incomeCell(report: ReportCells, role: string | undefined, row: number, 
   return { ...total, value: 0n, countedAsZero: true };
 }
 
-function readCell(cell: Cell | undefined, code: string): Read {
+/**
+ * An input read from a cell. "Not reported" says that the company left the cell empty, so it is only for a cell of a
+ * statement that was read; `absent` is the reason when there was no cell to read (#573).
+ */
+function readCell(cell: Cell | undefined, code: string, absent: Reason | null = null): Read {
   // The input stays what the filing says, "not reported"; only the calculation uses 0.
   if (cell?.countedAsZero) return { code, result: notReported(), source: null };
-  return { code, result: cell === undefined ? notReported() : ok(cell.value), source: cell?.ref ?? null };
+  if (cell !== undefined) return { code, result: ok(cell.value), source: cell.ref };
+  return { code, result: absent === null ? notReported() : { status: "not_computable", reason: absent }, source: null };
 }
+
+const STATEMENTS = {
+  balance_sheet: "finansal durum tablosundan",
+  income_statement: "gelir tablosundan",
+  cash_flow: "nakit akış tablosundan",
+} as const;
+
+/** The report has no such statement in a form the metrics read: another template, or the direct cash flow. */
+const unreadStatement = (statement: keyof typeof STATEMENTS, report = "bu raporun"): Reason => ({
+  code: "template_not_supported",
+  message: `Vigil, ölçütleri ${report} ${STATEMENTS[statement]} henüz hesaplamıyor.`,
+  needs: [], // nothing the user could load
+});
+
+/** The company's report of another quarter, with the same consolidation, is not loaded. */
+const reportNotLoaded = (report: ReportCells, year: number, quarter: number, code: string): Reason => ({
+  code: "missing_input",
+  message: `Şirketin ${year} yılı ${quarter}. çeyrek raporu (${report.consolidation_type}) yüklü değil.`,
+  needs: [code],
+  report: `${year}-${quarter}`,
+});
+
+/** A result that lacks an input names the report the input lacks. A metric needs one other report at most. */
+function withReport<T>(result: Result<T>, inputs: readonly Result<unknown>[]): Result<T> {
+  if (result.status !== "not_computable" || result.reason.code !== "missing_input" || result.reason.report)
+    return result;
+  const missing = inputs.find((i) => i.status === "not_computable" && i.reason.report !== undefined);
+  if (missing?.status !== "not_computable") return result;
+  return { status: "not_computable", reason: { ...result.reason, report: missing.reason.report } };
+}
+
+const resultOf = (i: MetricInputValue) => i.result;
 
 interface QuarterFlow {
   code: string;
@@ -270,6 +309,19 @@ function quarterReader(
   const cumulative = comparative ? PRIOR : CURRENT;
   const previous = context.previousQuarter ?? null;
   const previousRole = incomeRole(previous);
+  const previousHasCashFlow =
+    previous !== null && [...previous.cells.keys()].some((k) => k.startsWith(`${CASH_FLOW}|`));
+  /** Why there is no cell of the previous quarter's report, or null when its cell is empty. */
+  const previousAbsent = (cashFlow: boolean, code: string): Reason | null => {
+    if (previous === null) {
+      // A first quarter that does not cover three months: no report of the year comes before it.
+      return report.quarter === 1
+        ? { code: "missing_input", message: "Bu dönemden önceki aylar için rapor yok.", needs: [code] }
+        : reportNotLoaded(report, report.year, report.quarter - 1, code);
+    }
+    if (cashFlow) return previousHasCashFlow ? null : unreadStatement("cash_flow", "önceki çeyrek raporunun");
+    return previousRole === undefined ? unreadStatement("income_statement", "önceki çeyrek raporunun") : null;
+  };
   const cpi = cpiBetween(report, previous, context.cpi);
   const suffix = priorYear ? ":prior_year" : "";
   return (row: number, name: string): QuarterFlow => {
@@ -304,7 +356,7 @@ function quarterReader(
     const prev = direct || !previous ? undefined : cellOf(previous, previousRole, cumulative);
     const inputs = direct
       ? [tl(readCell(cell, code))]
-      : [tl(readCell(cell, currentName)), tl(readCell(prev, previousName))];
+      : [tl(readCell(cell, currentName)), tl(readCell(prev, previousName, previousAbsent(cashFlow, previousName)))];
     if (!direct && previous && !prev) {
       return {
         code,
@@ -345,9 +397,9 @@ function quarterReader(
         if (need === `${name}:previous_year_to_date`) return previousName;
         return need;
       });
-      return { code, result: notComputable(reason, message, scoped), inputs };
+      return { code, result: withReport(notComputable(reason, message, scoped), inputs.map(resultOf)), inputs };
     }
-    if (flow.status !== "ok") return { code, result: flow, inputs };
+    if (flow.status !== "ok") return { code, result: withReport(flow, inputs.map(resultOf)), inputs };
     const result = ok(flow.value.value);
     return { code, result, inputs, flow: flow.value };
   };
@@ -358,7 +410,7 @@ function withReasons<T>(result: Result<T>, parts: Result<unknown>[]): Result<T> 
   if (result.status !== "not_computable" || result.reason.code !== "missing_input") return result;
   const reasons = parts.flatMap((p) => (p.status === "not_computable" ? [p.reason.message] : []));
   return reasons.length
-    ? notComputable(result.reason.code, [...new Set(reasons)].join(" "), result.reason.needs)
+    ? withReport(notComputable(result.reason.code, [...new Set(reasons)].join(" "), result.reason.needs), parts)
     : result;
 }
 
@@ -420,10 +472,16 @@ export function computeReportMetrics(report: ReportCells, context: MetricContext
   const isRole = incomeRole(report);
   const hasBalanceSheet = [...cells.keys()].some((k) => k.startsWith(`${BALANCE_SHEET}|`));
   const hasCashFlow = [...cells.keys()].some((k) => k.startsWith(`${CASH_FLOW}|`));
-  const read = (role: string | undefined, row: number, column: string, code: string): Read => {
-    const c = role === undefined ? undefined : cells.get(key(role, row, column));
-    return readCell(c, code);
-  };
+  const read = (
+    statement: keyof typeof STATEMENTS,
+    role: string | undefined,
+    row: number,
+    column: string,
+    code: string,
+  ): Read =>
+    role === undefined
+      ? readCell(undefined, code, unreadStatement(statement))
+      : readCell(cells.get(key(role, row, column)), code);
 
   // The report's periods, from its own columns.
   const anyCell = (role: string | undefined, column: string) =>
@@ -466,7 +524,7 @@ export function computeReportMetrics(report: ReportCells, context: MetricContext
   // Balance sheet: point in time.
   const pit = { start: null, end: balanceEnd ?? flowEnd };
   const bs = (row: number, code: string, column = CURRENT) =>
-    read(hasBalanceSheet ? BALANCE_SHEET : undefined, row, column, code);
+    read("balance_sheet", hasBalanceSheet ? BALANCE_SHEET : undefined, row, column, code);
   const currentAssets = bs(55, "current_assets");
   const currentLiabilities = bs(191, "current_liabilities");
   const inventories = bs(40, "inventories");
@@ -584,9 +642,9 @@ export function computeReportMetrics(report: ReportCells, context: MetricContext
 
   // Income statement and cash flow: cumulative.
   const cum = { start: flowStart, end: flowEnd };
-  const is = (row: number, code: string, column = CURRENT) => read(isRole, row, column, code);
+  const is = (row: number, code: string, column = CURRENT) => read("income_statement", isRole, row, column, code);
   const cf = (row: number, code: string, column = CURRENT) =>
-    read(hasCashFlow ? CASH_FLOW : undefined, row, column, code);
+    read("cash_flow", hasCashFlow ? CASH_FLOW : undefined, row, column, code);
 
   const ei = {
     gross_profit: is(31, "gross_profit"),
@@ -758,7 +816,18 @@ export function computeReportMetrics(report: ReportCells, context: MetricContext
   if (generalIs && hasCashFlow && flowStart !== null && flowEnd !== null) {
     const prior = report.quarter === 4 ? null : context.priorYearEnd;
     const { result: priorYtd, countedAsZero: ytdZeros } = ebitdaAOf(report, PRIOR);
-    let priorFull: Result<bigint> = notReported();
+    const fullYear = isFullYear(flowStart as IsoDate, flowEnd as IsoDate);
+    let priorFull: Result<bigint> = {
+      status: "not_computable",
+      reason:
+        report.quarter === 4
+          ? {
+              code: "missing_input",
+              message: "Yıl sonu raporu on iki ayı kapsamıyor.",
+              needs: ["ebitda_a:prior_full_year"],
+            }
+          : reportNotLoaded(report, report.year - 1, 4, "ebitda_a:prior_full_year"),
+    };
     let fullZeros: string[] = [];
     let priorEnd: IsoDate | null = null;
     if (prior !== null) {
@@ -790,7 +859,7 @@ export function computeReportMetrics(report: ReportCells, context: MetricContext
       ? notComputable("period_mismatch", RESTATED_YEAR_END, ["ebitda_a:prior_full_year"])
       : ttm.status === "ok"
         ? ok(ttm.value.value)
-        : ttm;
+        : withReport(ttm, fullYear ? [] : [priorFull]);
     const source =
       prior === null ? "no previous year-end report" : `previous year end: disclosure ${prior.disclosure_id}`;
     // The two earlier EBITDA A values are not metrics of their own, so the rows counted as 0 in them are named here.
@@ -805,20 +874,23 @@ export function computeReportMetrics(report: ReportCells, context: MetricContext
       ttmPeriod,
       ttmValue,
       "TRY",
-      ttm.status === "ok" && ttm.value.from_full_year_report
+      fullYear
         ? "ebitda_a (the report covers a full year)"
         : `ebitda_a + ebitda_a:prior_full_year${adjustment} - ebitda_a:prior_year_to_date (${source})${assumed}`,
-      [
-        derived("ebitda_a", ebitdaAValue, "TRY"),
-        derived("ebitda_a:prior_full_year", priorFull, "TRY"),
-        derived("ebitda_a:prior_year_to_date", priorYtd, "TRY"),
-      ],
+      // The report covers the twelve months itself; the two earlier values are not used.
+      fullYear
+        ? [derived("ebitda_a", ebitdaAValue, "TRY")]
+        : [
+            derived("ebitda_a", ebitdaAValue, "TRY"),
+            derived("ebitda_a:prior_full_year", priorFull, "TRY"),
+            derived("ebitda_a:prior_year_to_date", priorYtd, "TRY"),
+          ],
     );
     add(
       "net_debt_to_ebitda",
       "ttm",
       ttmPeriod,
-      netDebtToEbitda(asInput(netDebt), asInput(ttmValue)),
+      withReport(netDebtToEbitda(asInput(netDebt), asInput(ttmValue)), [ttmValue]),
       "ratio",
       "net_debt / ebitda_a_ttm",
       [derived("net_debt", netDebt, "TRY"), derived("ebitda_a_ttm", ttmValue, "TRY")],

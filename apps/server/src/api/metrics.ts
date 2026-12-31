@@ -156,7 +156,13 @@ async function inputStep(
       status: "not_computable",
       value: null,
       unit,
-      reason: { code: "missing_input", message: `${label} hesaplanamadı.`, needs: [id] },
+      // An input stored before migration 13 has no reason of its own until its metrics are computed again.
+      reason: {
+        code: i.reason_code === null ? "missing_input" : (String(i.reason_code) as ReasonCode),
+        message: i.reason_message === null ? `${label} hesaplanamadı.` : String(i.reason_message),
+        needs: i.reason_code === "template_not_supported" ? [] : [id],
+        ...(i.needed_report === null ? {} : { report: String(i.needed_report) }),
+      },
     },
   };
 }
@@ -199,14 +205,15 @@ export function metricRoutes(db: Database): Routes {
         db,
         `SELECT metric_code, period_type, strftime(period_start, '%Y-%m-%d') AS period_start,
                 strftime(period_end, '%Y-%m-%d') AS period_end, status, value, unit, reason_code, reason_message,
-                needs, formula, definition_version, derived
+                needs, needed_report, formula, definition_version, derived
          FROM metrics WHERE disclosure_id = $1`,
         [id],
       );
       const inputRows = await rows(
         db,
         `SELECT metric_code, period_type, strftime(period_end, '%Y-%m-%d') AS period_end, input_code, status, value,
-                unit, source_disclosure_id::VARCHAR AS source_disclosure_id, source_row_id, source_column_class
+                unit, source_disclosure_id::VARCHAR AS source_disclosure_id, source_row_id, source_column_class,
+                reason_code, reason_message, needed_report
          FROM metric_inputs WHERE disclosure_id = $1 ORDER BY position`,
         [id],
       );
@@ -258,6 +265,7 @@ export function metricRoutes(db: Database): Routes {
               code: String(m.reason_code) as ReasonCode,
               message: String(m.reason_message ?? ""),
               needs: Array.isArray(m.needs) ? m.needs.map(String) : [],
+              ...(m.needed_report === null ? {} : { report: String(m.needed_report) }),
             },
             ...(calculation ? { calculation } : {}),
           };

@@ -16,7 +16,7 @@ export type PeriodType = "point_in_time" | "cumulative" | "three_month" | "ttm";
  * The version of the metric definitions in this release, as in the API's `definition.version`. Raise it with every
  * change to what a metric computes: the server computes values stored under another version again at its next start.
  */
-export const METRIC_DEFINITIONS_VERSION = "2026-12-27.3";
+export const METRIC_DEFINITIONS_VERSION = "2026-12-31";
 
 /** Where an input was read: one cell of a report. */
 export interface FactRef {
@@ -104,7 +104,7 @@ export async function writeMetrics(
     await insertRows(
       db,
       `metrics (disclosure_id, company_code, metric_code, period_type, period_start, period_end, status, value, unit,
-         reason_code, reason_message, needs, formula, definition_version, computed_at, derived)`,
+         reason_code, reason_message, needs, formula, definition_version, computed_at, derived, needed_report)`,
       metrics.map((m) => {
         const reason = m.result.status === "not_computable" ? m.result.reason : null;
         return [
@@ -124,13 +124,15 @@ export async function writeMetrics(
           version,
           computedAt,
           Boolean(m.derived),
+          reason?.report ?? null,
         ];
       }),
       { 4: "DATE", 5: "DATE", 11: "VARCHAR[]", 14: "TIMESTAMP" },
     );
     await insertRows(
       db,
-      "metric_inputs",
+      `metric_inputs (disclosure_id, metric_code, period_type, period_end, position, input_code, status, value, unit,
+         source_disclosure_id, source_row_id, source_column_class, reason_code, reason_message, needed_report)`,
       metrics.flatMap((m) =>
         m.inputs.map((i, position) => [
           id,
@@ -145,6 +147,9 @@ export async function writeMetrics(
           i.source === null ? null : BigInt(i.source.disclosure_id),
           i.source?.row_id ?? null,
           i.source?.column_class ?? null,
+          i.result.status === "not_computable" ? i.result.reason.code : null,
+          i.result.status === "not_computable" ? i.result.reason.message : null,
+          i.result.status === "not_computable" ? (i.result.reason.report ?? null) : null,
         ]),
       ),
       { 3: "DATE", 9: "BIGINT" },
@@ -168,7 +173,7 @@ export async function readMetrics(db: Database, disclosureId: number): Promise<R
   const inputs = await rows(
     db,
     `SELECT metric_code, period_type, strftime(period_end, '%Y-%m-%d') AS period_end, input_code, status, value, unit,
-       source_disclosure_id, source_row_id, source_column_class
+       source_disclosure_id, source_row_id, source_column_class, reason_code, reason_message, needed_report
      FROM metric_inputs WHERE disclosure_id = $1 ORDER BY metric_code, period_type, period_end, position`,
     [BigInt(disclosureId)],
   );

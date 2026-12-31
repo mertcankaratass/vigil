@@ -254,7 +254,7 @@ describe("the metrics of a report", () => {
       ["2026-04-01", "2026-06-30"],
     ]);
     expect(by("gross_margin_change", "three_month")[0]?.unit).toBe("bps");
-    expect(all.map((m) => m.definition_version)).toEqual(all.map(() => "2026-12-27.3"));
+    expect(all.map((m) => m.definition_version)).toEqual(all.map(() => "2026-12-31"));
   });
 
   test("every input names the cell it was read from", async () => {
@@ -492,9 +492,7 @@ describe("three-month flows", () => {
     });
     const ttm = await metric(202604, "ebitda_a_ttm", "ttm");
     expect(ttm).toMatchObject({ value: "960", formula: "ebitda_a (the report covers a full year)" });
-    expect(ttm?.inputs).toContainEqual(
-      expect.objectContaining({ input_code: "ebitda_a:prior_full_year", status: "not_reported", value: null }),
-    );
+    expect((ttm?.inputs as { input_code: string }[]).map((i) => i.input_code)).toEqual(["ebitda_a"]);
   });
 
   test("a late Q3 refreshes Q4; last year's Q4 comes from the comparative columns of the same two reports (#516)", async () => {

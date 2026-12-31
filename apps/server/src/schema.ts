@@ -391,6 +391,17 @@ ALTER TABLE metrics ALTER COLUMN derived SET NOT NULL;
     // The classification and configuration version the company's stored findings were computed under; NULL until recorded.
     sql: "ALTER TABLE companies ADD COLUMN IF NOT EXISTS findings_basis VARCHAR;",
   },
+  {
+    version: 13,
+    name: "why a metric input is missing (#573)",
+    // The report (YYYY-Q) a metric or an input lacks because it is not loaded; NULL for every other reason.
+    sql: `
+ALTER TABLE metrics ADD COLUMN IF NOT EXISTS needed_report VARCHAR;
+ALTER TABLE metric_inputs ADD COLUMN IF NOT EXISTS reason_code VARCHAR;
+ALTER TABLE metric_inputs ADD COLUMN IF NOT EXISTS reason_message VARCHAR;
+ALTER TABLE metric_inputs ADD COLUMN IF NOT EXISTS needed_report VARCHAR;
+`,
+  },
 ];
 
 export const SCHEMA_VERSION_SQL = `

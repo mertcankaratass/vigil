@@ -19,6 +19,8 @@ export interface Reason {
   message: string;
   /** Inputs that would make the value computable, as glossary codes (`docs/glossary.md`), e.g. `inventories`. */
   needs: string[];
+  /** The report that is not loaded, as `YYYY-Q`, when that is why (#573). */
+  report?: string;
 }
 
 export type Result<T> =

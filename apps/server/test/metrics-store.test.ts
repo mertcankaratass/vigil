@@ -88,6 +88,7 @@ describe("writeMetrics", () => {
         reason_code: null,
         reason_message: null,
         needs: null,
+        needed_report: null,
         formula: "cash / total_assets",
         definition_version: METRIC_DEFINITIONS_VERSION,
         inputs: [
@@ -99,6 +100,9 @@ describe("writeMetrics", () => {
             source_disclosure_id: BigInt(ID),
             source_row_id: CASH.row_id,
             source_column_class: COL,
+            reason_code: null,
+            reason_message: null,
+            needed_report: null,
           },
           {
             input_code: "total_assets",
@@ -108,6 +112,9 @@ describe("writeMetrics", () => {
             source_disclosure_id: BigInt(ID),
             source_row_id: TOTAL_ASSETS.row_id,
             source_column_class: COL,
+            reason_code: null,
+            reason_message: null,
+            needed_report: null,
           },
         ],
       },

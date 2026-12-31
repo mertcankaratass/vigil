@@ -114,8 +114,9 @@ A metric is a value or the reason it cannot be computed (#65), so the UI can sho
 | `value` | VARCHAR | Exact decimal text, as in the API: whole TL as digits, a ratio as the shortest text that reads back the same; NULL unless `ok` |
 | `unit` | VARCHAR | `TRY`, `ratio`, `bps`, `days`, `count` |
 | `reason_code`, `reason_message`, `needs` | VARCHAR, VARCHAR, VARCHAR[] | Only when `not_computable`: the code (`missing_input`, `zero_denominator`, …), the Turkish message and the inputs that would make it computable (glossary codes) |
+| `needed_report` | VARCHAR | The company's report (`YYYY-Q`) that is not loaded, when that is why; otherwise NULL (#573) |
 | `formula` | VARCHAR | e.g. `gross_profit / revenue` |
-| `definition_version` | VARCHAR | Version of the metric definitions it was computed under (`2026-12-25` in this release). Raised with every change to what a metric computes; the server computes values stored under another version again after its next start, in the background (#518) |
+| `definition_version` | VARCHAR | Version of the metric definitions it was computed under (`METRIC_DEFINITIONS_VERSION`). Raised with every change to what a metric computes; the server computes values stored under another version again after its next start, in the background (#518) |
 | `computed_at` | TIMESTAMP | UTC |
 | `derived` | BOOLEAN NOT NULL DEFAULT FALSE | True when a three-month metric uses at least one flow derived from cumulative figures (#357) |
 
@@ -123,6 +124,7 @@ Primary key: `(disclosure_id, metric_code, period_type, period_end)`. Checks: a 
 
 **`metric_inputs`**: the inputs of each metric in formula order (`position` from 0): `input_code` (glossary), `status`, `value`, `unit`, and the cell it was read from: `source_disclosure_id`, `source_row_id`, `source_column_class`, which join `facts` for the label, period label and the value as filed (the source reference of #72). The source is NULL for an input that is another metric or a row the report does not have.
 
+- An input that is `not_computable` has its own `reason_code` and `reason_message`, and `needed_report` as above. `not_reported` is only for a cell of a statement that was read and is empty (#573). Rows written before migration 13 have none of these until the metrics are computed again at the next start (#518).
 - A report's metrics and inputs are replaced as a whole, in one transaction.
 - Loading the report again, or removing it, removes its metrics: they were computed from the old facts.
 - `bun run export` writes all columns (`metrics.*`) to `metrics.csv`, including `derived`.
@@ -398,6 +400,7 @@ WHERE c.severity = 'blocking' AND c.status = 'fail';
 | 10 | Drop `findings.title` (#411); the API derives each finding's title from its `rule` |
 | 11 | `metrics.derived` (#357) |
 | 12 | `companies.findings_basis` (#403) |
+| 13 | `metrics.needed_report`; `metric_inputs.reason_code`, `reason_message` and `needed_report` (#573) |
 
 ## CPI series
 

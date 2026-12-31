@@ -36,7 +36,7 @@ Every number the API returns is a `Value`. The UI never formats a bare number.
 |---|---|---|
 | `value` | string or `null` | The value; `null` unless `status` is `ok` |
 | `unit` | `"TRY"`, `"ratio"`, `"bps"`, `"days"`, `"count"` | `TRY` amounts are whole TL after scaling (`Sunum Para Birimi`) |
-| `status` | `"ok"`, `"not_reported"`, `"not_computable"` | `not_reported`: the company left the cell empty. `not_computable`: Vigil cannot compute it |
+| `status` | `"ok"`, `"not_reported"`, `"not_computable"` | `not_reported`: the company left the cell empty, in a statement Vigil read. `not_computable`: Vigil cannot compute it, or has nothing to read it from |
 | `reason` | Reason, only when `not_computable` | Why, and what data would be needed |
 | `period` | Period | What the value describes |
 | `source` | Source, for values read from a filing | Where it was read |
@@ -50,7 +50,7 @@ A value has either `source` (read) or `calculation` (computed), never both.
 { "code": "missing_input", "message": "Satışların maliyeti raporda yok.", "needs": ["cost_of_sales"] }
 ```
 
-`code` is one of `missing_input`, `zero_denominator`, `template_not_supported`, `period_mismatch`, `blocked_by_check` (the report failed a blocking check, #19), `not_applicable` (e.g. gross margin for a bank). `message` is Turkish, for the UI. `needs` lists the inputs that would make it computable.
+`code` is one of `missing_input`, `zero_denominator`, `template_not_supported`, `period_mismatch`, `blocked_by_check` (the report failed a blocking check, #19), `not_applicable` (e.g. gross margin for a bank). `message` is Turkish, for the UI. `needs` lists the inputs that would make it computable. `report` (`YYYY-Q`, optional) is the company's report that is not loaded, when a value is missing for that reason. `needs` can list more than that report has.
 
 ### Period
 
@@ -274,6 +274,15 @@ Every error has the same shape and an HTTP status:
   - Quarterly `gross_margin`, `gross_margin_change`, `ebitda_a`, `ebitda_b` and `cfo` use reported three-month flows when available. For a flow derived across reports, the calculation includes both cumulative cells with their own document IDs and the exact CPI factor used before subtraction.
   - An input the company left empty but the metric counts as 0 (an expense row of `ebitda_a`, decision 0020; a borrowing row of `net_debt`, decision 0012) stays `not_reported`, and its `counted_as_zero` says why, in Turkish.
 - **Not computable:** the metric carries its `reason`, with `needs` listing the missing data, and the inputs it had.
+- **A missing input** says which case it is (#573):
+
+  | Case | `status` | `reason` |
+  |---|---|---|
+  | The company left the cell empty | `not_reported` | |
+  | The company's earlier report, with the same consolidation, is not loaded | `not_computable` | `missing_input`, with `report` (also on the metric) |
+  | Vigil does not compute metrics from this statement of the report: another template, or a cash flow statement in the direct form | `not_computable` | `template_not_supported` |
+
+  An input that is itself computed (`ebitda_a`, `net_debt`) carries its own reason. An input that is not used is not listed: the twelve-month EBITDA of a report that covers twelve months is that report's own.
 - `period_end` is the latest period end among the metrics, `null` when the report has none.
 
 ### Downloads

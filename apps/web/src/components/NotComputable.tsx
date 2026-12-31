@@ -5,6 +5,7 @@
  */
 import type { Reason, ReasonCode } from "@vigil/api-types";
 import { inputName, readableReason } from "../lib/names.ts";
+import { formatQuarter } from "../lib/settings-ui.ts";
 
 /** Turkish fallback descriptions for every API `ReasonCode`, used when a reason has no message. */
 export const REASON_LABELS: Readonly<Record<ReasonCode, string>> = {
@@ -24,13 +25,12 @@ export interface NotComputableProps {
 
 export function NotComputable({ reason, showStatus = true }: NotComputableProps) {
   const message = readableReason(reason.message.trim()) || REASON_LABELS[reason.code];
+  const needed = [...(reason.report ? [`${formatQuarter(reason.report)} raporu`] : []), ...reason.needs.map(inputName)];
   return (
     <div className="not-computable" data-reason-code={reason.code}>
       {showStatus && <span className="badge not-computable-status">Hesaplanamaz</span>}
       <p className="not-computable-reason">{message}</p>
-      {reason.needs.length > 0 && (
-        <p className="not-computable-needs">Gereken veri: {reason.needs.map(inputName).join(", ")}</p>
-      )}
+      {needed.length > 0 && <p className="not-computable-needs">Gereken veri: {needed.join(", ")}</p>}
     </div>
   );
 }
