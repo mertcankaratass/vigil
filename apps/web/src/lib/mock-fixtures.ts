@@ -235,6 +235,7 @@ export const finding: Finding = {
   rule: "gross_margin_change",
   title: "Brüt kâr marjında çeyreklik değişim",
   company_code: katmrReport.company_code,
+  company_title: "KATMERCİLER ARAÇ ÜSTÜ EKİPMAN SANAYİ VE TİCARET A.Ş.",
   document_id: katmrReport.document_id,
   year: 2026,
   quarter: 2,

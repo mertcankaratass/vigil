@@ -287,6 +287,8 @@ export interface Finding {
   rule: RuleId;
   title: string;
   company_code: string;
+  /** The company's name from KAP; null until the server has read it. */
+  company_title: string | null;
   document_id: string;
   year: number;
   quarter: number;

@@ -41,9 +41,10 @@ const FINDINGS_SQL = `
 SELECT
     f.id, f.rule, f.company_code, f.disclosure_id, f.year, f.quarter, f.size_value, f.size_unit,
     f.rank_score, f.summary, f.formula, f.config_version, strftime(f.created_at, '%Y-%m-%dT%H:%M:%SZ') AS created_at,
-    r.template_family, r.raw_ticker_group, r.published_at
+    r.template_family, r.raw_ticker_group, r.published_at, c.title AS company_title
 FROM findings f
 JOIN reports r USING (disclosure_id)
+LEFT JOIN companies c ON c.company_code = f.company_code
 `;
 
 /** Turkish number: thousands with `.`, decimals with `,`; a negative number keeps its `-`. */
@@ -90,6 +91,7 @@ function toFinding(r: Record<string, unknown>): Finding {
     rule,
     title: FINDING_TITLES[rule],
     company_code: String(r.company_code),
+    company_title: r.company_title === null ? null : String(r.company_title),
     document_id: String(r.disclosure_id),
     year: Number(r.year),
     quarter: Number(r.quarter),

@@ -15,6 +15,8 @@ Filters (rule, template, quarter, sort) live in the URL; includes neutral headli
 
 ![Finding list wireframe](./01-finding-list.svg)
 
+Since #535 the page opens on the latest quarter and has one group per rule instead of the single table shown here: each rule measures size in its own unit, so findings are ordered within a rule only.
+
 ## 2. Company Page (`/sirketler/[code]`)
 
 Company header with data quality badge and report selector, visually distinct 3-month vs. cumulative toggle, statement tabs (*Bilanço*, *Gelir tablosu*, *Nakit akışı*) with clickable `SourcedValue` popovers, and metrics panel showing explicit *Hesaplanamaz* states. The selected tab and view are kept in the URL as `?tablo=bilanco|gelir|nakit&gosterim=3ay|kumulatif`.

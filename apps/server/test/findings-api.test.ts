@@ -169,6 +169,7 @@ describe("the list", () => {
       rule: "gross_margin_change",
       title: "Brüt kâr marjında çeyreklik değişim",
       company_code: "TSTGN",
+      company_title: null, // the harness reads no company data
       document_id: "9000001",
       year: 2026,
       quarter: 2,

@@ -308,6 +308,7 @@ A reconnecting client sends `Last-Event-ID` and gets the events after it, then t
   "rule": "gross_margin_change",
   "title": "Brüt kâr marjında çeyreklik değişim",
   "company_code": "KATMR",
+  "company_title": "KATMERCİLER ARAÇ ÜSTÜ EKİPMAN SANAYİ VE TİCARET A.Ş.",
   "document_id": "1651411",
   "year": 2026,
   "quarter": 2,
@@ -319,7 +320,7 @@ A reconnecting client sends `Last-Event-ID` and gets the events after it, then t
 }
 ```
 
-The `title` is a short Turkish label for the rule, shared by the list and detail responses.
+`company_title` is the company's name from KAP, `null` until the server has read it. The `title` is a short Turkish label for the rule, shared by the list and detail responses.
 
 | Rule | `title` |
 | --- | --- |

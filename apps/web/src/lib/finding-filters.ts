@@ -2,6 +2,9 @@
  * The finding list's filters and sort, kept in the URL (#241) so a filtered list can be reloaded and shared:
  * `/bulgular?rule=gross_margin_change&quarter=2026-2&sort=-date`. Values the API would refuse are dropped here, so a
  * hand-edited link still opens the list rather than an error.
+ *
+ * Without a quarter the page opens on the latest one (#535), or on all of them for one company; `quarter=all` asks for
+ * all of them.
  */
 import type { FindingFilters, RuleId, Template } from "@vigil/api-types";
 import { TEMPLATE_LABELS } from "./companies.ts";
@@ -26,10 +29,13 @@ export const SORT_OPTIONS = [
 export type FindingSort = (typeof SORT_OPTIONS)[number]["value"];
 export const DEFAULT_SORT: FindingSort = "-size";
 
+/** The URL's value for every quarter. The API has no such value: it is left out of the request. */
+export const ALL_QUARTERS = "all";
+
 export interface FindingListQuery {
   rule?: RuleId;
   template?: Template;
-  /** `YYYY-Q`, e.g. `2026-2`. */
+  /** `YYYY-Q`, e.g. `2026-2`, or `ALL_QUARTERS`; without it the page chooses. */
   quarter?: string;
   /** Any code of the company, e.g. `KATMR` (#536). */
   company?: string;
@@ -51,7 +57,7 @@ export function parseFindingListQuery(params: SearchParams): FindingListQuery {
   return {
     rule: oneOf(first(params.rule), RULE_OPTIONS),
     template: oneOf(first(params.template), TEMPLATE_OPTIONS),
-    quarter: quarter && /^\d{4}-[1-4]$/.test(quarter) ? quarter : undefined,
+    quarter: quarter && (quarter === ALL_QUARTERS || /^\d{4}-[1-4]$/.test(quarter)) ? quarter : undefined,
     company: company && /^[A-Za-z0-9-]+$/.test(company) ? company.toUpperCase() : undefined,
     sort: oneOf(first(params.sort), SORT_OPTIONS) ?? DEFAULT_SORT,
     cursor,
@@ -63,7 +69,7 @@ export function toFindingFilters(q: FindingListQuery): FindingFilters {
   return {
     ...(q.rule ? { rule: q.rule } : {}),
     ...(q.template ? { template: q.template } : {}),
-    ...(q.quarter ? { quarter: q.quarter } : {}),
+    ...(q.quarter && q.quarter !== ALL_QUARTERS ? { quarter: q.quarter } : {}),
     ...(q.company ? { company: q.company } : {}),
     sort: q.sort,
     ...(q.cursor ? { cursor: q.cursor } : {}),

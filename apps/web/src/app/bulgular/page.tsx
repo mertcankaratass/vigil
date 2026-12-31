@@ -1,11 +1,12 @@
-import type { Finding, ListResponse, Meta } from "@vigil/api-types";
+import type { Finding, ListResponse, Meta, RuleId, Template } from "@vigil/api-types";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { EmptyFindings } from "../../components/EmptyFindings.tsx";
+import { FindingGroup } from "../../components/FindingGroup.tsx";
 import { Popover } from "../../components/Popover.tsx";
-import { Table } from "../../components/primitives.tsx";
 import { ApiClientError, api } from "../../lib/api.ts";
 import {
+  ALL_QUARTERS,
   findingListHref,
   hasFilters,
   parseFindingListQuery,
@@ -14,17 +15,29 @@ import {
   TEMPLATE_OPTIONS,
   toFindingFilters,
 } from "../../lib/finding-filters.ts";
+import { coversTemplate, GROUP_SIZE, missingQuarters } from "../../lib/finding-groups.ts";
 import { mockApiEnabled } from "../../lib/mock-mode.ts";
-import { formatValue } from "../../lib/values.ts";
+import { formatQuarter } from "../../lib/settings-ui.ts";
 
 export const metadata: Metadata = { title: "Bulgular" };
 export const dynamic = "force-dynamic";
 
-const quarterLabel = (q: string) => q.replace(/^(\d{4})-([1-4])$/, "$1 · $2. çeyrek");
+/** The template of a company typed into the filter; null for a code Vigil has no report of. */
+async function companyTemplate(code: string): Promise<Template | null> {
+  try {
+    return (await api.company(code)).template;
+  } catch (cause) {
+    if (cause instanceof ApiClientError && cause.code === "not_found") return null;
+    throw cause;
+  }
+}
 
 /**
  * The finding list (#81, #241): filters (rule, template, quarter, company) and sort (size, date) are a plain GET form, so they
  * live in the URL, survive a reload and can be shared, and the page works without JavaScript.
+ *
+ * It opens on the latest loaded quarter, with one group per rule and the first findings of each (#535). A chosen rule is
+ * shown alone, in pages. For one company it opens on every quarter, as the company page's link expects (#536).
  */
 export default async function FindingsPage({
   searchParams,
@@ -33,17 +46,53 @@ export default async function FindingsPage({
   searchParams?: Promise<Record<string, string | string[] | undefined>>;
 }) {
   const query = parseFindingListQuery((await searchParams) ?? {});
-  let data: ListResponse<Finding> | null = null;
   let meta: Meta | null = null;
+  let groups: { rule: RuleId; findings: ListResponse<Finding> }[] | null = null;
   let error: string | null = null;
+  // What the rules' coverage is judged by: the chosen template, or the chosen company's.
+  let template: Template | undefined = query.template;
+  let unknownCompany = false;
+  // The quarter shown, which the page's links keep.
+  let shown = query;
   try {
-    [data, meta] = await Promise.all([api.findings(toFindingFilters(query)), api.meta()]);
+    meta = await api.meta();
+    const latest = meta.quarters
+      .map((q) => q.quarter)
+      .sort()
+      .at(-1);
+    shown = { ...query, quarter: query.quarter ?? (query.company ? ALL_QUARTERS : latest) };
+    const filters = toFindingFilters(shown);
+    const rules = query.rule ? [query.rule] : RULE_OPTIONS.map((o) => o.value);
+    groups = await Promise.all(
+      rules.map(async (rule) => ({
+        rule,
+        findings: await api.findings(query.rule ? filters : { ...filters, rule, limit: GROUP_SIZE, cursor: undefined }),
+      })),
+    );
+    if (query.company) {
+      const known = await companyTemplate(query.company);
+      unknownCompany = known === null;
+      template ??= known ?? undefined;
+    }
   } catch (cause) {
     if (!(cause instanceof ApiClientError)) throw cause;
     error = cause.message;
   }
-  const quarters = [...(meta?.quarters.map((q) => q.quarter) ?? [])].sort().reverse();
-  if (query.quarter && !quarters.includes(query.quarter)) quarters.unshift(query.quarter);
+  const loaded = [...(meta?.quarters.map((q) => q.quarter) ?? [])].sort().reverse();
+  const quarters = [...loaded];
+  if (query.quarter && query.quarter !== ALL_QUARTERS && !loaded.includes(query.quarter))
+    quarters.unshift(query.quarter);
+  const one = shown.quarter && shown.quarter !== ALL_QUARTERS ? shown.quarter : null;
+  const reports = one === null ? null : (meta?.quarters.find((q) => q.quarter === one)?.files ?? 0);
+  const total = groups?.reduce((n, g) => n + g.findings.total, 0) ?? 0;
+  const quartersShown = one === null ? loaded : [one];
+  // S3 finds without the earlier report; only its findings lack something.
+  const missingFor = ({ rule, findings }: { rule: RuleId; findings: ListResponse<Finding> }) => {
+    const covered = template === undefined || coversTemplate(rule, template);
+    const applies = covered && (rule !== "restated_comparatives" || findings.total > 0);
+    return applies ? missingQuarters(rule, quartersShown, loaded) : [];
+  };
+  const page = query.rule ? groups?.[0]?.findings : undefined;
 
   return (
     <div className="page-stack">
@@ -56,7 +105,15 @@ export default async function FindingsPage({
         )}
       </div>
 
-      <form method="get" action="/bulgular" className="filter-form" aria-label="Bulguları süz ve sırala">
+      {/* The key makes the selects follow a link on this page: React keeps their old choice otherwise. */}
+      <form
+        key={findingListHref(shown)}
+        autoComplete="off" // the browser would restore an applied choice when the reader goes back
+        method="get"
+        action="/bulgular"
+        className="filter-form"
+        aria-label="Bulguları süz ve sırala"
+      >
         {/* Each label wraps its select, so no element id is needed (a server component has no useId). */}
         <label className="form-field">
           <span className="form-field-label">Kural</span>
@@ -82,11 +139,13 @@ export default async function FindingsPage({
         </label>
         <label className="form-field">
           <span className="form-field-label">Dönem</span>
-          <select name="quarter" className="text-input" defaultValue={query.quarter ?? ""}>
-            <option value="">Tümü</option>
+          <select name="quarter" className="text-input" defaultValue={shown.quarter ?? ""}>
+            {/* Without an answer from the API the latest quarter is not known. */}
+            {shown.quarter === undefined && <option value="">Son dönem</option>}
+            <option value={ALL_QUARTERS}>Tüm dönemler</option>
             {quarters.map((q) => (
               <option key={q} value={q}>
-                {quarterLabel(q)}
+                {formatQuarter(q)}
               </option>
             ))}
           </select>
@@ -122,46 +181,53 @@ export default async function FindingsPage({
           {error}
         </output>
       )}
-      {data && <p className="muted">{data.total} bulgu</p>}
-      {data?.items.length === 0 && <EmptyFindings query={query} />}
-      {data && data.items.length > 0 && (
-        <Table caption="Finansal bulgular">
-          <thead>
-            <tr>
-              <th scope="col">Bulgu</th>
-              <th scope="col">Şirket</th>
-              <th scope="col">Dönem</th>
-              <th scope="col" className="statement-amount">
-                Büyüklük
-              </th>
-            </tr>
-          </thead>
-          <tbody>
-            {data.items.map((item) => (
-              <tr key={item.id}>
-                <td>
-                  <Link href={`/bulgular/${encodeURIComponent(item.id)}`}>{item.title}</Link>
-                  <p className="muted">{item.headline}</p>
-                </td>
-                <td>
-                  <Link href={`/sirketler/${encodeURIComponent(item.company_code)}`}>{item.company_code}</Link>
-                </td>
-                <td>{quarterLabel(`${item.year}-${item.quarter}`)}</td>
-                <td className="statement-amount">{formatValue(item.size)}</td>
-              </tr>
-            ))}
-          </tbody>
-        </Table>
+      {groups && loaded.length === 0 && (
+        <p>
+          Yüklü rapor yok. <Link href="/kurulum">Dönem indirin</Link>
+        </p>
       )}
-      {data && (query.cursor || data.next_cursor) && (
+      {groups && loaded.length > 0 && (
+        <p className="muted">
+          {one === null ? "Tüm dönemler" : formatQuarter(one)}
+          {reports !== null && reports > 0 && ` · ${reports} rapor yüklü`} · {total} bulgu
+        </p>
+      )}
+      {one !== null && loaded.length > 0 && reports === 0 && (
+        <p className="notice">
+          {formatQuarter(one)} raporları yüklü değil. <Link href="/ayarlar">Ayarlar sayfasından dönem ekleyin</Link>
+        </p>
+      )}
+      {unknownCompany && loaded.length > 0 && <p className="notice">{query.company} koduyla yüklü rapor yok.</p>}
+      {groups &&
+        loaded.length > 0 &&
+        reports !== 0 &&
+        !unknownCompany &&
+        (total === 0 &&
+        !hasFilters({ ...query, quarter: undefined }) &&
+        groups.every((g) => missingFor(g).length === 0) ? (
+          <EmptyFindings query={{ ...shown, quarter: one ?? undefined }} />
+        ) : (
+          groups.map((g) => (
+            <FindingGroup
+              key={g.rule}
+              rule={g.rule}
+              findings={g.findings}
+              missing={missingFor(g)}
+              quarters={quartersShown}
+              template={template}
+              query={{ ...shown, rule: query.rule }}
+            />
+          ))
+        ))}
+      {page && (query.cursor || page.next_cursor) && (
         <nav className="button-row" aria-label="Sayfalar">
           {query.cursor && (
-            <Link href={findingListHref({ ...query, cursor: undefined })} className="button">
+            <Link href={findingListHref({ ...shown, cursor: undefined })} className="button">
               İlk sayfa
             </Link>
           )}
-          {data.next_cursor && (
-            <Link href={findingListHref({ ...query, cursor: data.next_cursor })} className="button">
+          {page.next_cursor && (
+            <Link href={findingListHref({ ...shown, cursor: page.next_cursor })} className="button">
               Sonraki sayfa
             </Link>
           )}
