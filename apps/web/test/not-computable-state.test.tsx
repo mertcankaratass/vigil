@@ -53,6 +53,18 @@ describe("on its own", () => {
     );
   });
 
+  test("a report that is not loaded comes first in the data needed (#573)", () => {
+    const reason: Reason = {
+      code: "missing_input",
+      message: "Şirketin 2025 yılı 4. çeyrek raporu (Konsolide) yüklü değil.",
+      needs: ["cash"],
+      report: "2025-4",
+    };
+    const shown = (r: Reason) => text(renderToStaticMarkup(<NotComputable reason={r} />));
+    expect(shown(reason)).toEndWith("Gereken veri: 2025 · 4. çeyrek raporu, Nakit ve nakit benzerleri");
+    expect(shown({ ...reason, needs: [] })).toEndWith("Gereken veri: 2025 · 4. çeyrek raporu");
+  });
+
   test.each(CODES)("%s with an empty message still says why, in Turkish", (code: ReasonCode) => {
     const shown = text(renderToStaticMarkup(<NotComputable reason={{ code, message: "", needs: [] }} />));
     expect(shown).toBe(`Hesaplanamaz ${REASON_LABELS[code]}`);
