@@ -58,7 +58,7 @@ Yeni sürümde beklenmeyen bir sorun yaşarsanız:
    ```
 2. `docker-compose.yml` içindeki görüntü etiketlerini bir önceki sürüm numarasına (ör. `:0.1.0`) sabitleyin.
 3. Veri birimindeki `vigil.duckdb` (varsa `vigil.duckdb.wal`) dosyasını silin. Eski bir Vigil sürümü daha yeni bir sürüm tarafından yükseltilmiş DuckDB şemasını açmayı reddeder; veritabanı Zova arşivinden yeniden oluşturulur.
-4. Zova biçimi yükseldiyse, veri birimindeki `vigil.zova.format-<eski>.bak` dosyasını `vigil.zova` olarak geri yükleyin. **Not:** `.bak` yedeği geri yüklendiğinde yükseltme sonrasında indirilmiş olan dosyalar kaybolur (gerektiğinde KAP'tan yeniden indirilebilir).
+4. Zova biçimi yükseldiyse, veri birimindeki `vigil.zova.format-<eski>.bak` dosyasını `vigil.zova` olarak geri yükleyin. Önce mevcut `vigil.zova` dosyasını ve varsa `vigil.zova-journal` dosyasını birlikte başka bir klasöre taşıyın: eski günlük dosyası, geri yüklenen arşivi bozar. **Not:** `.bak` yedeği geri yüklendiğinde yükseltme sonrasında indirilmiş olan dosyalar kaybolur (gerektiğinde KAP'tan yeniden indirilebilir).
 5. Servisleri yeniden başlatın:
    ```bash
    docker compose up -d
@@ -114,7 +114,7 @@ If you ever need to roll back to a previous release:
    ```
 2. Pin the image tags in `docker-compose.yml` to the previous release version (for example `:0.1.0`).
 3. Delete `vigil.duckdb` (and `vigil.duckdb.wal`, if present) inside the data volume. An older Vigil release refuses a DuckDB database migrated by a newer version; DuckDB is rebuilt from the Zova archive.
-4. If the Zova format changed, restore `vigil.zova.format-<old>.bak` back to `vigil.zova` inside the data volume. **Note:** Restoring the `.bak` backup discards any files downloaded after the upgrade (they can be re-downloaded from KAP if needed).
+4. If the Zova format changed, restore `vigil.zova.format-<old>.bak` back to `vigil.zova` inside the data volume. First move the current `vigil.zova` and, if present, `vigil.zova-journal` to another folder together: a journal left behind damages the restored archive. **Note:** Restoring the `.bak` backup discards any files downloaded after the upgrade (they can be re-downloaded from KAP if needed).
 5. Start the containers again:
    ```bash
    docker compose up -d

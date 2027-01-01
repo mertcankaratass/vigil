@@ -10,6 +10,7 @@ import { createHash } from "node:crypto";
 import {
   copyFileSync,
   existsSync,
+  lstatSync,
   mkdirSync,
   readFileSync,
   renameSync,
@@ -241,6 +242,50 @@ export const upgradeMessage = (u: FormatUpgrade) =>
 /** Where an upgrade writes the new file before it replaces the old one; Zova wants the `.zova` extension. */
 export const migratingPath = (path: string) => path.replace(/(\.zova)?$/, ".migrating.zova");
 
+/** Where a new archive is made before it gets its name. */
+const creatingPath = (path: string) => path.replace(/(\.zova)?$/, ".creating.zova");
+
+/**
+ * Remove a file Vigil was making next to the archive when it was killed, with what belongs to it: SQLite's journal, and
+ * the folder Zova works in during a migration. While that folder exists, Zova refuses to migrate to the same path.
+ */
+function removeUnfinished(path: string): void {
+  rmSync(path, { force: true });
+  rmSync(`${path}-journal`, { force: true });
+  rmSync(`${path}.migration-recovery`, { recursive: true, force: true });
+}
+
+/**
+ * The Zova format of the archive, after undoing a write that was cut off (#582). A process that is killed while it
+ * writes leaves `{path}-journal` behind, and the next open for writing uses it to put the file back as it was.
+ * `probeFormat` only reads, so it cannot do that and fails with `ZOVA_READ_ONLY`. The journal must never be deleted
+ * instead: without it the half-written file stays as it is. Call with the lock held.
+ */
+function probeWhole(path: string): ReturnType<typeof probeFormat> {
+  const readOnly = (e: unknown) => e instanceof ZovaError && e.code === "ZOVA_READ_ONLY";
+  try {
+    return probeFormat(path);
+  } catch (e) {
+    if (!readOnly(e)) throw e;
+  }
+  let refused: unknown;
+  try {
+    Database.open(path).close();
+  } catch (e) {
+    refused = e; // also for an older format, but Zova undoes the write before it checks that
+  }
+  try {
+    return probeFormat(path);
+  } catch (e) {
+    if (!readOnly(e)) throw e;
+    throw new StoreError(
+      "io",
+      `cannot undo an unfinished write in ${path}: ${((refused ?? e) as Error).message}; check that Vigil may read and write this file and ${path}-journal, and do not delete the journal`,
+      path,
+    );
+  }
+}
+
 /** Where the old file is kept after an upgrade from `from`. */
 export const backupPath = (path: string, from: number) => `${path}.format-${from}.bak`;
 
@@ -287,7 +332,7 @@ function verifyObjects(path: string): number {
 export function upgradeStore(path: string): FormatUpgrade | null {
   let format: ReturnType<typeof probeFormat>;
   try {
-    format = probeFormat(path);
+    format = probeWhole(path);
   } catch (e) {
     throw asStoreError(e, path);
   }
@@ -309,13 +354,13 @@ export function upgradeStore(path: string): FormatUpgrade | null {
       );
   }
   const next = migratingPath(path);
-  rmSync(next, { force: true }); // left by an attempt that stopped part way
+  removeUnfinished(next); // left by an attempt that stopped part way
   let checked: number;
   try {
     migrateDatabase(path, next, true);
     checked = verifyObjects(next);
   } catch (e) {
-    rmSync(next, { force: true });
+    removeUnfinished(next);
     throw new StoreError(
       "migration_failed",
       `upgrading ${path} from Zova format ${from} to ${formatVersion} failed, the file is unchanged: ${(e as Error).message}`,
@@ -326,6 +371,45 @@ export function upgradeStore(path: string): FormatUpgrade | null {
   copyFileSync(path, backup);
   renameSync(next, path);
   return { from, to: Number(formatVersion), backup, objects_checked: checked };
+}
+
+/** Make a new archive under another name first: a kill part way would leave a file that is not a Zova archive yet. */
+function createArchive(path: string): void {
+  if (lstatSync(path, { throwIfNoEntry: false })) {
+    throw new StoreError("io", `${path} is a link to a file that is not there`, path);
+  }
+  const next = creatingPath(path);
+  removeUnfinished(next);
+  Database.create(next).close();
+  // Left by an archive that was moved away: SQLite would write its old pages into the new one. Kept, because that
+  // archive may need it.
+  for (const suffix of ["-journal", "-wal"]) {
+    const left = `${path}${suffix}`;
+    if (existsSync(left)) renameSync(left, `${left}.${Date.now()}.old`);
+  }
+  renameSync(next, path);
+}
+
+/**
+ * A kill just before a write reached the archive leaves a journal with nothing to undo. SQLite ignores it until the
+ * next write, but a backup refuses any journal that is not empty. Writing a value that is already there clears it. The
+ * archive works without this, so a failure (a full disk) does not stop the start.
+ */
+function clearUnusedJournal(db: Database, path: string): void {
+  if (!existsSync(`${path}-journal`)) return;
+  try {
+    const stmt = db.prepare("PRAGMA user_version");
+    let version: bigint;
+    try {
+      stmt.step();
+      version = stmt.columnInteger(0);
+    } finally {
+      stmt.close();
+    }
+    db.exec(`PRAGMA user_version = ${version}`);
+  } catch {
+    // the next write clears it
+  }
 }
 
 /**
@@ -348,7 +432,9 @@ export function openStore(
     }
     let db: Database;
     try {
-      db = existsSync(path) ? Database.open(path) : Database.create(path);
+      if (!existsSync(path)) createArchive(path);
+      db = Database.open(path);
+      clearUnusedJournal(db, path);
     } catch (e) {
       throw asStoreError(e, path);
     }
