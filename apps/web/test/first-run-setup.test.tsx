@@ -162,6 +162,41 @@ describe("the disk estimate and the free space (#250)", () => {
     expect(tight).toContain("notice-warning");
     expect(render({ settings: SETTINGS(["2026-2"]) })).not.toContain("notice-warning");
   });
+
+  // A quarter takes about 1 GB, and another 1 GB for a short time while it is downloaded (#534).
+  test.each([
+    [0.9, "not enough"],
+    [1, "temporary"],
+    [1.9, "temporary"],
+    [2, "none"],
+  ])("one quarter with %d GB free: warning %s", (free, warning) => {
+    const shown = text(
+      render({
+        settings: SETTINGS(["2026-2"]),
+        downloadState: { running: false, free_bytes: free * GB, quarters: [] },
+      }),
+    );
+    expect(shown.includes("geçici olarak yaklaşık 1,0 GB daha gerekir")).toBe(warning === "temporary");
+    expect(shown.includes("Boş disk alanı tahmini gereksinimden az")).toBe(warning === "not enough");
+  });
+
+  test.each([
+    ["done", 0],
+    ["incomplete", 0],
+    ["failed", 1],
+    ["pending", 1],
+  ] as const)("a chosen quarter whose download is %s still needs %d GB", (status, needed) => {
+    const html = render({
+      settings: SETTINGS(["2026-2"]),
+      downloadState: {
+        running: false,
+        free_bytes: 1.5 * GB,
+        quarters: [{ quarter: "2026-2", status, files_stored: 0, files_failed: 0, error: null }],
+      },
+    });
+    expect(metric(html, "Tahmini disk gereksinimi")).toBe(needed === 0 ? "0 MB" : "1,0 GB");
+    expect(html.includes("geçici olarak")).toBe(needed === 1);
+  });
 });
 
 describe("saving the choice and starting the download (#250)", () => {
