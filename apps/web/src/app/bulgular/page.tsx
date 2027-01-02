@@ -2,6 +2,8 @@ import type { Finding, ListResponse, Meta, RuleId, Template } from "@vigil/api-t
 import type { Metadata } from "next";
 import Link from "next/link";
 import { EmptyFindings } from "../../components/EmptyFindings.tsx";
+import { EmptyState } from "../../components/EmptyState.tsx";
+import { ErrorState } from "../../components/ErrorState.tsx";
 import { FindingGroup } from "../../components/FindingGroup.tsx";
 import { Popover } from "../../components/Popover.tsx";
 import { ApiClientError, api } from "../../lib/api.ts";
@@ -176,15 +178,9 @@ export default async function FindingsPage({
         </div>
       </form>
 
-      {error && (
-        <output className="notice notice-error" role="alert">
-          {error}
-        </output>
-      )}
+      {error && <ErrorState message={error} />}
       {groups && loaded.length === 0 && (
-        <p>
-          Yüklü rapor yok. <Link href="/kurulum">Dönem indirin</Link>
-        </p>
+        <EmptyState title="Yüklü rapor yok." action={<Link href="/kurulum">Dönem indirin</Link>} />
       )}
       {groups && loaded.length > 0 && (
         <p className="muted">
@@ -193,11 +189,12 @@ export default async function FindingsPage({
         </p>
       )}
       {one !== null && loaded.length > 0 && reports === 0 && (
-        <p className="notice">
-          {formatQuarter(one)} raporları yüklü değil. <Link href="/ayarlar">Ayarlar sayfasından dönem ekleyin</Link>
-        </p>
+        <EmptyState
+          title={`${formatQuarter(one)} raporları yüklü değil.`}
+          action={<Link href="/ayarlar">Ayarlar sayfasından dönem ekleyin</Link>}
+        />
       )}
-      {unknownCompany && loaded.length > 0 && <p className="notice">{query.company} koduyla yüklü rapor yok.</p>}
+      {unknownCompany && loaded.length > 0 && <EmptyState title={`${query.company} koduyla yüklü rapor yok.`} />}
       {groups &&
         loaded.length > 0 &&
         reports !== 0 &&

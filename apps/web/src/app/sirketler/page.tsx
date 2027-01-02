@@ -1,6 +1,7 @@
 import type { Company } from "@vigil/api-types";
 import type { Metadata } from "next";
 import { CompanyList } from "../../components/CompanyList.tsx";
+import { ErrorState } from "../../components/ErrorState.tsx";
 import { ApiClientError } from "../../lib/api.ts";
 import { loadAllCompanies } from "../../lib/companies.ts";
 
@@ -21,7 +22,7 @@ export default async function CompaniesPage() {
   return (
     <div className="page-stack">
       <h1>Şirketler</h1>
-      {error && <output>{error}</output>}
+      {error && <ErrorState message={error} />}
       {companies && <CompanyList companies={companies} />}
     </div>
   );

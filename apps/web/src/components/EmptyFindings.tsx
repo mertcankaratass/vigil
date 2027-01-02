@@ -1,6 +1,7 @@
 import Link from "next/link";
 import type { FindingListQuery } from "../lib/finding-filters.ts";
 import { FINDING_DEFINITIONS } from "../lib/methodology.ts";
+import { EmptyState } from "./EmptyState.tsx";
 
 const quarterText = (q: string) => q.replace(/^(\d{4})-([1-4])$/, "$1 yılının $2. çeyreğinde");
 
@@ -13,24 +14,21 @@ export function EmptyFindings({ query }: { query: FindingListQuery }) {
   const rule = FINDING_DEFINITIONS.find((d) => d.id === query.rule);
   const where = query.quarter ? quarterText(query.quarter) : "Yüklü dönemlerde";
   const filtered = Boolean(query.rule || query.template || query.company);
+  const title = [where, filtered ? "seçili filtrelere uyan" : null, "eşikleri aşan bir değişim yok."]
+    .filter(Boolean)
+    .join(" ");
   return (
-    <section className="notice" aria-label="Bulgu yok">
-      <p>
-        {[where, filtered ? "seçili filtrelere uyan" : null, "eşikleri aşan bir değişim yok."]
-          .filter(Boolean)
-          .join(" ")}
-      </p>
-      <p className="muted">
-        Bu bir hata değildir. Vigil her dönem bulgu üretmek zorunda değildir; bir değişim yalnızca kuralının eşiğini
-        aştığında bulgu olarak listelenir.
-      </p>
-      <p>
-        {rule ? (
+    <EmptyState
+      label="Bulgu yok"
+      title={title}
+      description="Bu bir hata değildir. Vigil her dönem bulgu üretmek zorunda değildir; bir değişim yalnızca kuralının eşiğini aştığında bulgu olarak listelenir."
+      action={
+        rule ? (
           <Link href={`/metodoloji#${rule.id}`}>{rule.title}: eşikler ve formül</Link>
         ) : (
           <Link href="/metodoloji#bulgular">Bulgu eşikleri ve metodoloji</Link>
-        )}
-      </p>
-    </section>
+        )
+      }
+    />
   );
 }

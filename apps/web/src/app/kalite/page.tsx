@@ -2,6 +2,8 @@ import type { Quality, QualityQuarter, QualityResponse } from "@vigil/api-types"
 import type { Metadata } from "next";
 import Link from "next/link";
 import { DataQualityBadge, QUALITY_REASONS } from "../../components/DataQualityBadge.tsx";
+import { EmptyState } from "../../components/EmptyState.tsx";
+import { ErrorState } from "../../components/ErrorState.tsx";
 import { Table } from "../../components/primitives.tsx";
 import { QualityChart } from "../../components/QualityChart.tsx";
 import { ApiClientError, api } from "../../lib/api.ts";
@@ -62,12 +64,8 @@ export default async function QualityPage() {
         Vigil, yüklü raporlardaki rakamların birbirini tutup tutmadığını kontrol eder. Okunamayan dosyalar burada
         sayılmaz. <Link href="/metodoloji#kontroller">Kontroller neyi karşılaştırır?</Link>
       </p>
-      {error && (
-        <output className="notice notice-error" role="alert">
-          {error}
-        </output>
-      )}
-      {data && !latest && <p>Yüklü rapor yok.</p>}
+      {error && <ErrorState message={error} />}
+      {data && !latest && <EmptyState title="Yüklü rapor yok." action={<Link href="/kurulum">Dönem indirin</Link>} />}
       {latest && (
         <>
           <section className="page-stack" aria-label="Dönemler">
@@ -103,7 +101,7 @@ export default async function QualityPage() {
           <section className="page-stack" aria-label="Kontroller nedeniyle bulgu üretilmeyen raporlar">
             <h2>Kontroller nedeniyle bulgu üretilmeyen raporlar</h2>
             {blocked.length === 0 ? (
-              <p>Böyle bir rapor yok.</p>
+              <EmptyState title="Böyle bir rapor yok." />
             ) : (
               <>
                 <p className="muted">

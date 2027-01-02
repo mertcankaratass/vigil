@@ -1,5 +1,6 @@
 import type { DownloadState, Meta, Settings } from "@vigil/api-types";
 import type { Metadata } from "next";
+import { ErrorState } from "../../components/ErrorState.tsx";
 import { FirstRunSetup } from "../../components/FirstRunSetup.tsx";
 import { ApiClientError, api } from "../../lib/api.ts";
 
@@ -22,11 +23,7 @@ export default async function FirstRunPage() {
 
   return (
     <div className="page-stack">
-      {error && (
-        <output className="notice notice-error" role="alert">
-          {error}
-        </output>
-      )}
+      {error && <ErrorState message={error} />}
       <FirstRunSetup meta={meta} settings={settings} downloadState={downloadState} />
     </div>
   );

@@ -2,6 +2,8 @@ import type { CompanyDetail, Finding, ListResponse, MetricsResponse, Statement }
 import type { Metadata } from "next";
 import { CompanyFindings } from "../../../components/CompanyFindings.tsx";
 import { CompanyHeader } from "../../../components/CompanyHeader.tsx";
+import { EmptyState } from "../../../components/EmptyState.tsx";
+import { ErrorState } from "../../../components/ErrorState.tsx";
 import { MetricsPanel } from "../../../components/MetricsPanel.tsx";
 import { StatementTable } from "../../../components/StatementTable.tsx";
 import { Tabs } from "../../../components/Tabs.tsx";
@@ -76,11 +78,7 @@ export default async function CompanyPage({
       ) : (
         <h1>{code.toLocaleUpperCase("tr-TR")}</h1>
       )}
-      {company.error && (
-        <output className="notice notice-error" role="alert">
-          {company.error}
-        </output>
-      )}
+      {company.error && <ErrorState message={company.error} />}
       {unknown && (
         <output className="notice notice-warning">
           {unknown} numaralı bildirim bu şirketin raporları arasında yok; en son rapor gösteriliyor.
@@ -89,11 +87,7 @@ export default async function CompanyPage({
       {company.data && findings && (
         <section className="page-stack" aria-label="Bulgular">
           <h2>Bulgular</h2>
-          {findings.error && (
-            <output className="notice notice-error" role="alert">
-              Bulgular yüklenemedi: {findings.error}
-            </output>
-          )}
+          {findings.error && <ErrorState title="Bulgular yüklenemedi" message={findings.error} />}
           {findings.data && <CompanyFindings company={company.data} findings={findings.data.items} />}
         </section>
       )}
@@ -118,14 +112,9 @@ export default async function CompanyPage({
                     />
                   )}
                   {error ? (
-                    <output className="notice notice-error" role="alert">
-                      {t.label} yüklenemedi: {error}
-                    </output>
+                    <ErrorState title={`${t.label} yüklenemedi`} message={error} />
                   ) : data && t.statement === "cash_flow" && view.view === "three_month" && data.rows.length === 0 ? (
-                    <p className="statement-empty">
-                      Nakit akış tablosu KAP'a yalnızca kümülatif bildirilir; 3 aylık değerler bildirimde yok ve Vigil
-                      bunları tahmin etmez.
-                    </p>
+                    <EmptyState title="Nakit akış tablosu KAP'a yalnızca kümülatif bildirilir; 3 aylık değerler bildirimde yok ve Vigil bunları tahmin etmez." />
                   ) : data ? (
                     <StatementTable statement={data} />
                   ) : null}
@@ -138,11 +127,7 @@ export default async function CompanyPage({
       {metrics && (
         <section className="page-stack" aria-label="Ölçütler">
           <h2>Ölçütler</h2>
-          {metrics.error && (
-            <output className="notice notice-error" role="alert">
-              Ölçütler yüklenemedi: {metrics.error}
-            </output>
-          )}
+          {metrics.error && <ErrorState title="Ölçütler yüklenemedi" message={metrics.error} />}
           {metrics.data && <MetricsPanel metrics={metrics.data} template={company.data?.template} />}
         </section>
       )}

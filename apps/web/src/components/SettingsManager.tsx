@@ -25,6 +25,7 @@ import {
   providerNeedsApiKey,
   providerUsesBaseUrl,
 } from "../lib/settings-ui.ts";
+import { EmptyState } from "./EmptyState.tsx";
 import { Badge, Button, Table } from "./primitives.tsx";
 
 export interface SettingsManagerProps {
@@ -174,7 +175,11 @@ export function SettingsManager({ initialSettings, initialStorage, showLlm = fal
         )}
 
         {storedQuarters.length === 0 ? (
-          <p className="muted">Henüz indirilmiş dönem bulunmuyor. İlk kurulum sayfasından dönem indirebilirsiniz.</p>
+          <EmptyState
+            title="Henüz indirilmiş dönem bulunmuyor."
+            description="İlk kurulum sayfasından dönem indirebilirsiniz."
+            action={<Link href="/kurulum">İlk kurulum</Link>}
+          />
         ) : (
           <Table caption="Saklanan dönemler ve disk kullanımı">
             <thead>

@@ -1,5 +1,6 @@
 import type { Settings, StorageSummary } from "@vigil/api-types";
 import type { Metadata } from "next";
+import { ErrorState } from "../../components/ErrorState.tsx";
 import { SettingsManager } from "../../components/SettingsManager.tsx";
 import { ApiClientError, api } from "../../lib/api.ts";
 
@@ -21,11 +22,7 @@ export default async function SettingsPage() {
 
   return (
     <div className="page-stack">
-      {error && (
-        <output className="notice notice-error" role="alert">
-          {error}
-        </output>
-      )}
+      {error && <ErrorState message={error} />}
       <SettingsManager initialSettings={settings} initialStorage={storage} />
     </div>
   );

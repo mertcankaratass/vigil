@@ -8,6 +8,7 @@ import type { Company } from "@vigil/api-types";
 import Link from "next/link";
 import { useId, useMemo, useState } from "react";
 import { dedupeCompanies, filterCompanies, formatLatestReport, TEMPLATE_LABELS } from "../lib/companies.ts";
+import { EmptyState } from "./EmptyState.tsx";
 import { Badge, Table } from "./primitives.tsx";
 
 export interface CompanyListProps {
@@ -24,7 +25,7 @@ export function CompanyList({ companies, initialQuery = "" }: CompanyListProps) 
   const trimmed = query.trim();
 
   if (unique.length === 0) {
-    return <p>Şirket kaydı bulunamadı.</p>;
+    return <EmptyState title="Şirket kaydı bulunamadı." action={<Link href="/kurulum">Dönem indirin</Link>} />;
   }
 
   return (
@@ -47,7 +48,7 @@ export function CompanyList({ companies, initialQuery = "" }: CompanyListProps) 
       </div>
 
       {visible.length === 0 ? (
-        <p>"{trimmed}" ile eşleşen şirket bulunamadı.</p>
+        <EmptyState title={`"${trimmed}" ile eşleşen şirket bulunamadı.`} />
       ) : (
         <Table caption="Şirket listesi">
           <thead>

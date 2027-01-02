@@ -3,6 +3,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { cache } from "react";
 import { CalculationSteps } from "../../../components/CalculationSteps.tsx";
+import { ErrorState } from "../../../components/ErrorState.tsx";
 import { FindingInputs } from "../../../components/FindingInputs.tsx";
 import { ApiClientError, api } from "../../../lib/api.ts";
 import { ruleCode, ruleMethodologyHref } from "../../../lib/methodology.ts";
@@ -54,11 +55,7 @@ export default async function FindingPage({ params }: { params: Promise<{ id: st
   return (
     <div className="page-stack">
       <h1>{data?.title ?? `Bulgu ${id}`}</h1>
-      {error && (
-        <output className="notice notice-error" role="alert">
-          {error}
-        </output>
-      )}
+      {error && <ErrorState message={error} />}
       {data && (
         <>
           <p>{data.headline}</p>
