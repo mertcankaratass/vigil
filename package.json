@@ -29,6 +29,7 @@
     "restore": "bun apps/server/src/cli/restore.ts",
     "reconcile": "bun apps/server/src/cli/reconcile.ts",
     "archive-check": "bun apps/server/src/cli/archive-check.ts",
+    "benchmark": "bun apps/server/src/cli/benchmark.ts",
     "signals": "bun apps/server/src/cli/signals.ts",
     "sample-findings": "bun apps/server/src/cli/sample-findings.ts",
     "suggest-maps": "bun apps/server/src/cli/suggest-maps.ts",
