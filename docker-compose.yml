@@ -30,7 +30,9 @@ services:
       interval: 5s
       timeout: 3s
       retries: 5
-      start_period: 5s
+      # Archive format upgrades copy and hash every stored file before /v1/ready listens (#542).
+      # A passing check marks the container healthy immediately; failing checks during start_period are ignored.
+      start_period: 15m
 
   web:
     image: ghcr.io/octacity-org/vigil-web:latest

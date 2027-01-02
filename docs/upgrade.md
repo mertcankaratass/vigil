@@ -35,6 +35,8 @@ Docker mevcut konteynerleri nazikçe durdurur (`stop_grace_period: 40s`), yeni g
 Sunucu yeni sürümle açıldığında:
 
 1. **Zova arşivi (`vigil.zova`)**: Eski bir Zova biçimi tespit edilirse sunucu önce yeni biçimde geçici bir dosya oluşturur, her ham dosyanın SHA-256 bütünlüğünü doğrular, eski arşivi `vigil.zova.format-<eski>.bak` olarak yedekler ve yalnızca doğrulama başarılı olursa geçişi tamamlar. Herhangi bir hata olursa eski dosya değişmeden kalır.
+   - **Gerekli boş disk alanı:** Geçiş sırasında mevcut arşiv, yeni geçici arşiv ve `.bak` yedeği aynı anda diskte bulunabileceğinden, mevcut `vigil.zova` dosyasının boyutunun **en az iki katı kadar ek boş disk alanı** bulundurun.
+   - **Geçiş süresi:** Çok çeyreklik bir arşivde tüm dosyaların kopyalanması ve SHA-256 ile doğrulanması birkaç dakika sürebilir. Bu süre boyunca `docker compose up -d` komutu sunucunun hazır olmasını bekler (`start_period: 15m`); geçiş bitip `/v1/ready` yanıt verdiğinde sağlık kontrolü hemen geçer ve ikinci bir komut çalıştırmanız gerekmez.
 2. **DuckDB veritabanı (`vigil.duckdb`)**: Eksik şema geçişleri (migration) otomatik olarak uygulanır ve mevcut kayıtlarınız korunur.
 3. **Ayarlar (`vigil.settings.json`)**: Seçtiğiniz dönemler ve LLM ayarlarınız olduğu gibi kalır.
 
@@ -91,6 +93,8 @@ Docker stops the running containers gracefully (`stop_grace_period: 40s`), start
 When the upgraded server starts:
 
 1. **Zova archive (`vigil.zova`)**: If an older Zova format is detected, the server migrates into a temporary file, verifies the SHA-256 hash and size of every stored raw file, copies the original file to `vigil.zova.format-<old>.bak`, and swaps it in only after verification passes. If anything fails, the original archive is left untouched.
+   - **Free disk space required:** Because the migrated archive and the `.bak` backup exist alongside the original file during the upgrade, make sure you have at least **twice the current size of `vigil.zova` in additional free disk space** before upgrading.
+   - **Upgrade duration:** Copying and SHA-256 verifying thousands of stored files across multiple quarters can take several minutes. `docker compose up -d` waits for the server to become healthy (`start_period: 15m`); as soon as `/v1/ready` responds, the health check passes immediately and no second command is needed.
 2. **DuckDB database (`vigil.duckdb`)**: Pending schema migrations run automatically while keeping existing records intact.
 3. **Settings (`vigil.settings.json`)**: Your chosen quarters and optional LLM configuration remain untouched.
 

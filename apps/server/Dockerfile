@@ -37,6 +37,7 @@ RUN mkdir -p /data && chown bun:bun /data
 USER bun
 VOLUME /data
 EXPOSE 8787
-HEALTHCHECK --interval=10s --timeout=3s --start-period=30s --retries=3 \
+# Allow enough start-period for multi-quarter Zova archive format upgrades before /v1/ready listens (#542).
+HEALTHCHECK --interval=10s --timeout=3s --start-period=15m --retries=3 \
   CMD ["bun", "-e", "fetch('http://127.0.0.1:8787/v1/ready').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
 CMD ["bun", "apps/server/src/cli/start.ts", "/data"]
