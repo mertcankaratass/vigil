@@ -12,6 +12,7 @@ import type { Source, Value } from "@vigil/api-types";
 import { useId } from "react";
 import { formatDateRange, formatPeriod, formatPublishedAt } from "../lib/format.ts";
 import { formatValue, statementOfTable, type ValueFormat } from "../lib/values.ts";
+import { FactVersionHistory } from "./FactVersionHistory.tsx";
 import { NotComputable } from "./NotComputable.tsx";
 
 function SourceDetails({ source, period }: { source: Source; period: Value["period"] }) {
@@ -82,6 +83,7 @@ function Details({ value }: { value: Value }) {
             KAP'ta aç
           </a>
         </p>
+        <FactVersionHistory source={value.source} period={value.period} />
       </>
     );
   }

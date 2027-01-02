@@ -383,12 +383,58 @@ main {
 }
 
 .popover {
-  max-inline-size: min(22rem, calc(100% - 2 * var(--space-6)));
+  max-inline-size: min(26rem, calc(100% - 2 * var(--space-6)));
+  max-block-size: min(32rem, 80dvh);
+  overflow-y: auto;
   padding: var(--space-4);
   border: 1px solid var(--color-line);
   border-radius: var(--radius);
   background: var(--color-surface);
   color: var(--color-text);
+}
+
+.version-history {
+  margin-block-start: var(--space-3);
+  padding-block-start: var(--space-3);
+  border-block-start: 1px solid var(--color-line);
+  display: grid;
+  gap: var(--space-2);
+  justify-items: start;
+}
+
+.version-history-body {
+  inline-size: 100%;
+  display: grid;
+  gap: var(--space-2);
+  font-size: var(--font-size-small);
+}
+
+.version-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: var(--space-2);
+}
+
+.version-item {
+  display: grid;
+  gap: var(--space-1);
+  padding-block-end: var(--space-2);
+  border-block-end: 1px solid var(--color-line);
+}
+
+.version-item:last-child {
+  padding-block-end: 0;
+  border-block-end: 0;
+}
+
+.version-value {
+  font-variant-numeric: tabular-nums;
+}
+
+.version-note {
+  font-size: var(--font-size-small);
 }
 
 /* A value that opens its source (#234): reads as a number, not as a button. */
