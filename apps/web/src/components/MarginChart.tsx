@@ -154,7 +154,7 @@ export function MarginChart({ series }: { series: readonly MarginQuarterPoint[] 
                 <PointLink
                   point={p.cumulative}
                   quarterLabel={p.label}
-                  seriesLabel="Kümülatif brüt marj"
+                  seriesLabel="Yıl başından beri brüt marj"
                   x={x}
                   y={yFor(p.cumulative.percent)}
                   shape="diamond"
@@ -164,7 +164,7 @@ export function MarginChart({ series }: { series: readonly MarginQuarterPoint[] 
                 <PointLink
                   point={p.threeMonth}
                   quarterLabel={p.label}
-                  seriesLabel="3 aylık brüt marj"
+                  seriesLabel="Çeyreklik brüt marj"
                   x={x}
                   y={yFor(p.threeMonth.percent)}
                   shape="circle"
