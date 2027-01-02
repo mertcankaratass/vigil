@@ -470,6 +470,72 @@ main {
   font-size: var(--font-size-small);
 }
 
+.margin-chart {
+  margin: 0;
+  display: grid;
+  gap: var(--space-3);
+}
+
+.margin-chart-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-6);
+}
+
+.margin-chart-legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.margin-chart-svg {
+  inline-size: 100%;
+  block-size: auto;
+  display: block;
+}
+
+.margin-chart-grid {
+  stroke: var(--color-line);
+  stroke-width: 1;
+}
+
+.margin-chart-axis {
+  fill: var(--color-muted);
+  font-size: 0.75rem;
+}
+
+.margin-chart-line-three-month {
+  stroke: var(--color-accent);
+  stroke-width: 2.5;
+}
+
+.margin-chart-line-cumulative {
+  stroke: var(--color-text);
+  stroke-width: 2;
+  stroke-dasharray: 6 4;
+}
+
+.margin-chart-marker-three-month {
+  fill: var(--color-accent);
+  stroke: var(--color-surface);
+  stroke-width: 1.5;
+}
+
+.margin-chart-marker-cumulative {
+  fill: var(--color-surface);
+  stroke: var(--color-text);
+  stroke-width: 2;
+}
+
+.margin-chart-point:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+.margin-chart-caption {
+  font-size: var(--font-size-small);
+}
+
 .search-bar {
   display: flex;
   flex-wrap: wrap;

@@ -2,6 +2,7 @@ import type { CompanyDetail, Finding, ListResponse, MetricsResponse, Statement }
 import type { Metadata } from "next";
 import { CompanyFindings } from "../../../components/CompanyFindings.tsx";
 import { CompanyHeader } from "../../../components/CompanyHeader.tsx";
+import { MarginChart } from "../../../components/MarginChart.tsx";
 import { MetricsPanel } from "../../../components/MetricsPanel.tsx";
 import { StatementTable } from "../../../components/StatementTable.tsx";
 import { Tabs } from "../../../components/Tabs.tsx";
@@ -14,6 +15,7 @@ import {
   statementTab,
   statementView,
 } from "../../../lib/company-page.ts";
+import { buildMarginSeries, pickQuarterReports } from "../../../lib/margin-chart.ts";
 
 export async function generateMetadata({ params }: { params: Promise<{ code: string }> }): Promise<Metadata> {
   return { title: (await params).code.toUpperCase() };
@@ -69,6 +71,20 @@ export default async function CompanyPage({
         ),
       ])
     : [[], null, null];
+  const quarterReports = company.data ? pickQuarterReports(company.data.reports) : [];
+  const otherQuarterMetrics =
+    company.data && report
+      ? await Promise.all(
+          quarterReports
+            .filter((r) => r.document_id !== report.document_id)
+            .map((r) => load<MetricsResponse>(() => api.metrics(code, { version: `report:${r.document_id}` }))),
+        )
+      : [];
+  const marginSeries = buildMarginSeries(
+    [metrics?.data, ...otherQuarterMetrics.map((m) => m.data)].filter(
+      (m): m is MetricsResponse => m !== null && m !== undefined,
+    ),
+  );
   return (
     <div className="page-stack">
       {company.data ? (
@@ -144,6 +160,12 @@ export default async function CompanyPage({
             </output>
           )}
           {metrics.data && <MetricsPanel metrics={metrics.data} template={company.data?.template} />}
+        </section>
+      )}
+      {marginSeries.length > 0 && (
+        <section className="page-stack" aria-label="Brüt marj grafiği">
+          <h2>Brüt marj grafiği</h2>
+          <MarginChart series={marginSeries} />
         </section>
       )}
     </div>
