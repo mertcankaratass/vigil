@@ -5,6 +5,7 @@
  *
  *   bun run benchmark [data_dir=$VIGIL_DATA_DIR or data] [--runs=7] [--threshold=200]
  */
+import { get as httpGetRequest } from "node:http";
 import type { CompanyDetail, Finding, ListResponse, Meta, Report, Statement, StatementRow } from "@vigil/api-types";
 import { startServer } from "../server.ts";
 import { DEFAULT_DATA_DIR } from "../settings.ts";
@@ -69,10 +70,24 @@ export function computeMedian(values: readonly number[]): number {
   return ((sorted[mid - 1] ?? 0) + (sorted[mid] ?? 0)) / 2;
 }
 
+/** Localhost-only HTTP GET via `node:http` (keeps `fetch` reserved for `kap.ts` and `llm.ts`). */
+function localGet(url: string): Promise<{ status: number; body: string }> {
+  return new Promise((resolve, reject) => {
+    const req = httpGetRequest(url, (res) => {
+      const chunks: Buffer[] = [];
+      res.on("data", (chunk: Buffer) => chunks.push(chunk));
+      res.on("end", () => {
+        resolve({ status: res.statusCode ?? 0, body: Buffer.concat(chunks).toString("utf8") });
+      });
+    });
+    req.on("error", reject);
+  });
+}
+
 async function fetchJson<T>(baseUrl: string, path: string): Promise<T | null> {
-  const res = await fetch(`${baseUrl}${path}`);
-  if (!res.ok) return null;
-  return (await res.json()) as T;
+  const res = await localGet(`${baseUrl}${path}`);
+  if (res.status < 200 || res.status >= 300) return null;
+  return JSON.parse(res.body) as T;
 }
 
 function pickFactRow(
@@ -190,9 +205,8 @@ async function measureTarget(
   const url = `${baseUrl}${target.path}`;
 
   // Warm-up run so first-call DuckDB / JS compilation cost is separated from steady-state latency.
-  const warmup = await fetch(url);
-  await warmup.text();
-  if (!warmup.ok) {
+  const warmup = await localGet(url);
+  if (warmup.status < 200 || warmup.status >= 300) {
     return {
       label: target.label,
       path: target.path,
@@ -207,11 +221,10 @@ async function measureTarget(
   let lastStatus = warmup.status;
   for (let i = 0; i < runs; i += 1) {
     const start = performance.now();
-    const res = await fetch(url);
-    await res.text();
+    const res = await localGet(url);
     const elapsed = performance.now() - start;
     lastStatus = res.status;
-    if (!res.ok) {
+    if (res.status < 200 || res.status >= 300) {
       return {
         label: target.label,
         path: target.path,
